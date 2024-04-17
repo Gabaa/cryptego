@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 
+use crypto_bigint::U512;
 use strum::{Display, EnumIter};
 
 use crate::commitment::Commitment;
@@ -9,12 +10,12 @@ pub type CanMove = bool;
 pub enum Piece {
     Friendly {
         rank: Rank,
-        move_rand: Vec<u8>,
-        rank_rand: Vec<u8>,
+        move_rand: U512,
+        rank_rand: U512,
     },
     Enemy {
-        move_com: Commitment<CanMove>,
-        rank_com: Commitment<Rank>,
+        move_com: Commitment<U512, U512>,
+        rank_com: Commitment<U512, U512>,
     },
 }
 

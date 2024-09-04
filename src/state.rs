@@ -3,11 +3,13 @@ use std::collections::HashMap;
 use crypto_bigint::U512;
 use strum::Display;
 
+use crate::commitment::pedersen::PedersenCommitment;
+use crate::commitment::CommitmentScheme;
+use crate::model::Commitment;
 use crate::{
     communication::Communicator,
     model::{Piece, Rank},
 };
-use crate::commitment::{Commitment, CommitmentScheme, PedersenCommitment};
 
 pub type Position = (usize, usize);
 
@@ -273,7 +275,7 @@ mod tests {
                 ));
 
                 assert!(matches!(
-                    state.pieces.get(&(9-x, 9-y)),
+                    state.pieces.get(&(9 - x, 9 - y)),
                     Some(Piece::Enemy { .. })
                 ));
             }

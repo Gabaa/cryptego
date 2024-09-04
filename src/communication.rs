@@ -1,6 +1,6 @@
 use crypto_bigint::U512;
 
-use crate::commitment::ParameterSet;
+use crate::commitment::pedersen::ParameterSet;
 use crate::state::Position;
 
 pub trait Communicator {
@@ -12,10 +12,10 @@ pub trait Communicator {
 
 #[cfg(test)]
 pub mod test_tools {
+    use crate::commitment::pedersen::PedersenCommitment;
+    use crate::commitment::CommitmentScheme;
     use crypto_bigint::{NonZero, RandomMod, U512};
     use rand::rngs::OsRng;
-
-    use crate::commitment::{CommitmentScheme, PedersenCommitment};
 
     use super::*;
 

@@ -3,7 +3,10 @@ use std::cmp::Ordering;
 use crypto_bigint::U512;
 use strum::{Display, EnumIter};
 
-use crate::commitment::Commitment;
+pub enum Commitment<C, V> {
+    Opened(C),
+    Closed(V),
+}
 
 pub type CanMove = bool;
 

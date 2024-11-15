@@ -1,23 +1,20 @@
-use crypto_bigint::U512;
-
-use crate::commitment::pedersen::ParameterSet;
+use crate::commitment::CommitmentScheme;
 use crate::state::Position;
 
-pub trait Communicator {
-    fn send_commitment_scheme_parameters(&mut self, pp: &ParameterSet);
-    fn receive_commitment_scheme_parameters(&mut self) -> ParameterSet;
-    fn send_piece(&mut self, pos: Position, c_m: &U512, c_r: &U512);
-    fn receive_piece(&mut self) -> (Position, U512, U512);
+pub trait Communicator<CS: CommitmentScheme> {
+    fn send_commitment_scheme_parameters(&mut self, pp: &CS::PublicParameters);
+    fn receive_commitment_scheme_parameters(&mut self) -> CS::PublicParameters;
+    fn send_piece(&mut self, pos: Position, c_m: &CS::Commitment, c_r: &CS::Commitment);
+    fn receive_piece(&mut self) -> (Position, CS::Commitment, CS::Commitment);
 }
 
 #[cfg(test)]
 pub mod test_tools {
-    use crate::commitment::pedersen::PedersenCommitment;
-    use crate::commitment::CommitmentScheme;
-    use crypto_bigint::{NonZero, RandomMod, U512};
-    use rand::rngs::OsRng;
-
     use super::*;
+    use crate::commitment::pedersen::{ParameterSet, PedersenCommitment};
+    use crate::commitment::CommitmentScheme;
+    use crypto_bigint::{NonZero, RandomMod, Uint, U512};
+    use rand::rngs::OsRng;
 
     pub struct TestCommunicator {
         i: usize,
@@ -35,7 +32,7 @@ pub mod test_tools {
         }
     }
 
-    impl Communicator for TestCommunicator {
+    impl Communicator<PedersenCommitment> for TestCommunicator {
         fn send_commitment_scheme_parameters(&mut self, pp: &ParameterSet) {
             self.received_pp = Some(pp.to_owned());
         }
@@ -55,9 +52,9 @@ pub mod test_tools {
                 (self.i % 10, self.i / 10)
             };
 
-            let p = self.received_pp.as_ref().unwrap().p();
-            let c_m = U512::random_mod(&mut OsRng, &NonZero::from_uint(*p));
-            let c_r = U512::random_mod(&mut OsRng, &NonZero::from_uint(*p));
+            let q = self.received_pp.as_ref().unwrap().q();
+            let c_m = Uint::random_mod(&mut OsRng, &NonZero::from_uint(*q));
+            let c_r = Uint::random_mod(&mut OsRng, &NonZero::from_uint(*q));
 
             self.i += 1;
 

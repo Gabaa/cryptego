@@ -1,9 +1,7 @@
 use std::collections::HashMap;
-
-use crypto_bigint::U512;
+use std::marker::PhantomData;
 use strum::Display;
 
-use crate::commitment::pedersen::PedersenCommitment;
 use crate::commitment::CommitmentScheme;
 use crate::model::Commitment;
 use crate::{
@@ -14,12 +12,13 @@ use crate::{
 pub type Position = (usize, usize);
 
 #[derive(Default)]
-pub struct SetupState {
+pub struct SetupState<CS: CommitmentScheme> {
     pieces: HashMap<Position, Rank>,
     starting_player: bool,
+    phantom_data: PhantomData<CS>,
 }
 
-impl SetupState {
+impl<CS: CommitmentScheme> SetupState<CS> {
     pub fn add_piece(&mut self, position: Position, rank: Rank) -> Result<(), SetupError> {
         if !self.inside_area(position) {
             return Err(SetupError::OutsideStartingArea(position));
@@ -50,12 +49,15 @@ impl SetupState {
     }
 
     /// Perform setup procedure.
-    pub fn setup(self, mut communicator: impl Communicator) -> Result<GameState, SetupError> {
+    pub fn setup(
+        self,
+        mut communicator: impl Communicator<CS>,
+    ) -> Result<GameState<CS>, SetupError> {
         if !self.ready_for_setup() {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
         }
 
-        let mut pieces: HashMap<Position, Piece> = HashMap::new();
+        let mut pieces = HashMap::new();
 
         if self.starting_player {
             self.compute_and_send_piece_setup(&mut communicator, &mut pieces)?;
@@ -71,18 +73,18 @@ impl SetupState {
 
     fn compute_and_send_piece_setup(
         &self,
-        communicator: &mut impl Communicator,
-        pieces: &mut HashMap<(usize, usize), Piece>,
+        communicator: &mut impl Communicator<CS>,
+        pieces: &mut HashMap<(usize, usize), Piece<CS>>,
     ) -> Result<(), SetupError> {
         let pp = communicator.receive_commitment_scheme_parameters();
-        if !PedersenCommitment::check_public_parameters(&pp) {
+        if !CS::check_public_parameters(&pp) {
             return Err(SetupError::CommitmentSchemeParametersInvalid);
         }
 
         for (&pos, &rank) in &self.pieces {
-            let (c_m, r_m) = PedersenCommitment::commit(&pp, &U512::from(rank.can_move() as u8));
+            let (c_m, r_m) = CS::commit(&pp, &CS::Value::from(rank.can_move() as u8));
 
-            let (c_r, r_r) = PedersenCommitment::commit(&pp, &U512::from(rank as u8));
+            let (c_r, r_r) = CS::commit(&pp, &CS::Value::from(rank as u8));
 
             communicator.send_piece(pos, &c_m, &c_r);
 
@@ -99,11 +101,11 @@ impl SetupState {
 
     fn receive_piece_setup(
         &self,
-        communicator: &mut impl Communicator,
-        pieces: &mut HashMap<(usize, usize), Piece>,
+        communicator: &mut impl Communicator<CS>,
+        pieces: &mut HashMap<(usize, usize), Piece<CS>>,
     ) -> Result<(), SetupError> {
         // TODO: Use bigger security parameter.
-        let pp = PedersenCommitment::generate_public_parameters(256);
+        let pp = CS::generate_public_parameters(256);
         communicator.send_commitment_scheme_parameters(&pp);
 
         for _ in 0..40 {
@@ -138,30 +140,30 @@ pub enum SetupError {
 }
 
 #[derive(Default)]
-pub struct GameState {
-    pieces: HashMap<Position, Piece>,
+pub struct GameState<CS: CommitmentScheme> {
+    pieces: HashMap<Position, Piece<CS>>,
 }
 
-impl GameState {
-    pub fn new(pieces: HashMap<Position, Piece>) -> Self {
+impl<CS: CommitmentScheme> GameState<CS> {
+    pub fn new(pieces: HashMap<Position, Piece<CS>>) -> Self {
         GameState { pieces }
     }
 
     /// Perform a move.
-    pub fn perform_move(&mut self, from_pos: Position, to_pos: Position) {}
+    pub fn perform_move(&mut self, _from_pos: Position, _to_pos: Position) {}
 }
 
 #[cfg(test)]
 mod tests {
-    use strum::IntoEnumIterator;
-
+    use crate::commitment::pedersen::PedersenCommitment;
     use crate::communication::test_tools::TestCommunicator;
+    use strum::IntoEnumIterator;
 
     use super::*;
 
     #[test]
     fn test_add_piece() {
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: true,
             ..Default::default()
         };
@@ -178,7 +180,7 @@ mod tests {
 
     #[test]
     fn test_add_piece_overwrite() {
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: true,
             ..Default::default()
         };
@@ -195,7 +197,7 @@ mod tests {
 
     #[test]
     fn test_add_piece_too_many() {
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: true,
             ..Default::default()
         };
@@ -211,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_add_piece_not_too_many_in_same_position() {
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: true,
             ..Default::default()
         };
@@ -224,7 +226,7 @@ mod tests {
 
     #[test]
     fn test_add_piece_on_opponents_side() {
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: true,
             ..Default::default()
         };
@@ -233,7 +235,7 @@ mod tests {
             Err(SetupError::OutsideStartingArea((9, 9)))
         ));
 
-        let mut s = SetupState {
+        let mut s = SetupState::<PedersenCommitment> {
             starting_player: false,
             ..Default::default()
         };

@@ -1,9 +1,9 @@
-pub mod pedersen;
+pub(crate) mod pedersen;
 
 pub trait CommitmentScheme {
     type Randomness;
     type Commitment;
-    type Value;
+    type Value: From<u8>;
     type PublicParameters;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;

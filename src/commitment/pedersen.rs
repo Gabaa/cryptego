@@ -12,6 +12,7 @@ use crypto_bigint::{
 use crypto_primes::{generate_safe_prime, is_prime, is_safe_prime};
 use rand::rngs::OsRng;
 
+#[derive(Default)]
 pub struct PedersenCommitment {}
 
 impl CommitmentScheme for PedersenCommitment {
@@ -25,8 +26,8 @@ impl CommitmentScheme for PedersenCommitment {
         let q = p >> 1;
         debug_assert!(is_prime(&q));
 
-        let g = Self::gen_random_generator(p);
-        let h = Self::gen_random_element(p);
+        let g = Self::gen_random_generator(p, q);
+        let h = Self::gen_random_element(p, q);
 
         ParameterSet { p, q, g, h }
     }
@@ -57,31 +58,31 @@ impl CommitmentScheme for PedersenCommitment {
         let g = DynResidue::new(&pp.g, residue_params);
         let h = DynResidue::new(&pp.h, residue_params);
 
-        (g.pow(&randomness) * h.pow(&value)).retrieve()
+        (g.pow(randomness) * h.pow(value)).retrieve()
     }
 
     fn commit(pp: &ParameterSet, value: &U512) -> (U512, U512) {
         let r = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
-        (Self::commit_with_randomness(pp, &value, &r), r)
+        (Self::commit_with_randomness(pp, value, &r), r)
     }
 }
 
 impl PedersenCommitment {
-    fn gen_random_generator(p: U512) -> U512 {
+    fn gen_random_generator(p: U512, q: U512) -> U512 {
         // Rejection sampling
         loop {
-            let g = Self::gen_random_element(p);
+            let g = Self::gen_random_element(p, q);
             if g != Uint::ONE {
                 return g;
             }
         }
     }
 
-    fn gen_random_element(p: U512) -> U512 {
+    fn gen_random_element(p: U512, q: U512) -> U512 {
         // Rejection sampling
         loop {
             // pick h in [1, p)
-            let h = Uint::random_mod(&mut OsRng, &NonZero::from_uint(p));
+            let h = Uint::random_mod(&mut OsRng, &NonZero::from_uint(q));
             if h.is_zero().into() {
                 continue;
             }
@@ -144,10 +145,10 @@ mod tests {
 
     #[test]
     fn test_deterministic_commit() {
-        let pp = PedersenCommitment::generate_public_parameters(256);
-        let r = U512::random_mod(&mut OsRng, &NonZero::from_uint(pp.p));
-        let c = PedersenCommitment::commit_with_randomness(&pp, &Uint::ONE, &r);
         for _ in 0..20 {
+            let pp = PedersenCommitment::generate_public_parameters(256);
+            let r = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
+            let c = PedersenCommitment::commit_with_randomness(&pp, &Uint::ONE, &r);
             assert_eq!(
                 PedersenCommitment::commit_with_randomness(&pp, &Uint::ONE, &r),
                 c

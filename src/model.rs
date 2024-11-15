@@ -1,24 +1,24 @@
 use std::cmp::Ordering;
 
-use crypto_bigint::U512;
+use crate::commitment::CommitmentScheme;
 use strum::{Display, EnumIter};
 
 pub enum Commitment<C, V> {
-    Opened(C),
-    Closed(V),
+    Opened(V),
+    Closed(C),
 }
 
 pub type CanMove = bool;
 
-pub enum Piece {
+pub enum Piece<CS: CommitmentScheme> {
     Friendly {
         rank: Rank,
-        move_rand: U512,
-        rank_rand: U512,
+        move_rand: CS::Randomness,
+        rank_rand: CS::Randomness,
     },
     Enemy {
-        move_com: Commitment<U512, U512>,
-        rank_com: Commitment<U512, U512>,
+        move_com: Commitment<CS::Commitment, CS::Value>,
+        rank_com: Commitment<CS::Commitment, CS::Value>,
     },
 }
 

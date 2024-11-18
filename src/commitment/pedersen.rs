@@ -4,7 +4,7 @@
 //!
 //! https://link.springer.com/chapter/10.1007/3-540-46766-1_9
 
-use crate::commitment::CommitmentScheme;
+use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 use crypto_bigint::{
     modular::runtime_mod::{DynResidue, DynResidueParams},
     NonZero, RandomMod, Uint, Zero, U512,
@@ -104,6 +104,12 @@ impl PedersenCommitment {
             .retrieve();
 
         x_pow_q == Uint::ONE
+    }
+}
+
+impl AdditiveCommitmentScheme for PedersenCommitment {
+    fn add(pp: &ParameterSet, c: &U512, d: &U512) -> U512 {
+        c.add_mod(d, pp.p())
     }
 }
 

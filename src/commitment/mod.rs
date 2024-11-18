@@ -18,3 +18,11 @@ pub trait CommitmentScheme {
         value: &Self::Value,
     ) -> (Self::Commitment, Self::Randomness);
 }
+
+pub trait AdditiveCommitmentScheme: CommitmentScheme {
+    fn add(
+        pp: &Self::PublicParameters,
+        c: &Self::Commitment,
+        d: &Self::Commitment,
+    ) -> Self::Commitment;
+}

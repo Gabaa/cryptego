@@ -12,7 +12,7 @@ use crypto_bigint::{
 use crypto_primes::{generate_safe_prime, is_prime, is_safe_prime};
 use rand::rngs::OsRng;
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct PedersenCommitment {}
 
 impl CommitmentScheme for PedersenCommitment {
@@ -113,7 +113,7 @@ impl AdditiveCommitmentScheme for PedersenCommitment {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct ParameterSet {
     p: U512,
     q: U512,

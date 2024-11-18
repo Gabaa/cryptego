@@ -3,6 +3,7 @@ use std::cmp::Ordering;
 use crate::commitment::CommitmentScheme;
 use strum::{Display, EnumIter};
 
+#[derive(Debug)]
 pub enum Commitment<C, V> {
     Opened(V),
     Closed(C),
@@ -10,6 +11,7 @@ pub enum Commitment<C, V> {
 
 pub type CanMove = bool;
 
+#[derive(Debug)]
 pub enum Piece<CS: CommitmentScheme> {
     Friendly {
         rank: Rank,

@@ -19,6 +19,13 @@ pub struct SetupState<CS: CommitmentScheme> {
 }
 
 impl<CS: CommitmentScheme> SetupState<CS> {
+    pub fn new(starting_player: bool) -> Self {
+        SetupState {
+            starting_player,
+            ..Default::default()
+        }
+    }
+
     pub fn add_piece(&mut self, position: Position, rank: Rank) -> Result<(), SetupError> {
         if !self.inside_area(position) {
             return Err(SetupError::OutsideStartingArea(position));
@@ -150,107 +157,118 @@ impl<CS: CommitmentScheme> GameState<CS> {
     }
 
     /// Perform a move.
-    pub fn perform_move(&mut self, _from_pos: Position, _to_pos: Position) {}
+    pub fn perform_move(
+        &mut self,
+        origin: Position,
+        destination: Position,
+    ) -> Result<(), GameError> {
+        let piece_at_origin = self.pieces.get(&origin);
+        match piece_at_origin {
+            None => Err(GameError::NoPieceAtOrigin),
+            Some(Piece::Enemy { .. }) => Err(GameError::EnemyPieceMoved),
+            Some(Piece::Friendly {
+                rank: Rank::Flag, ..
+            }) => Err(GameError::ImmobilePieceMoved),
+            Some(Piece::Friendly {
+                rank: Rank::Bomb, ..
+            }) => Err(GameError::ImmobilePieceMoved),
+            Some(_) => {
+                let x = self
+                    .pieces
+                    .remove(&origin)
+                    .ok_or(GameError::NoPieceAtOrigin)?;
+
+                match self.pieces.insert(destination, x) {
+                    None => Ok(()),
+                    Some(_) => Ok(()),
+                }
+            }
+        }
+    }
+}
+
+pub enum GameError {
+    NoPieceAtOrigin,
+    ImmobilePieceMoved,
+    EnemyPieceMoved,
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::commitment::pedersen::PedersenCommitment;
     use crate::communication::test_tools::TestCommunicator;
+    use crate::model::Rank::{
+        Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant,
+        Spy,
+    };
     use strum::IntoEnumIterator;
 
-    use super::*;
-
     #[test]
-    fn test_add_piece() {
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: true,
-            ..Default::default()
-        };
-        assert!(s.pieces.is_empty());
+    fn add_piece() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
+        assert!(state.pieces.is_empty());
 
-        let res = s.add_piece((0, 0), Rank::Bomb);
-        assert!(matches!(res, Ok(())));
-        assert!(matches!(s.pieces.get(&(0, 0)), Some(Rank::Bomb)));
+        assert!(state.add_piece((0, 0), Bomb).is_ok());
+        assert!(matches!(state.pieces.get(&(0, 0)), Some(Bomb)));
 
-        let res = s.add_piece((1, 2), Rank::Marshall);
-        assert!(matches!(res, Ok(())));
-        assert!(matches!(s.pieces.get(&(1, 2)), Some(Rank::Marshall)));
+        assert!(state.add_piece((1, 2), Marshall).is_ok());
+        assert!(matches!(state.pieces.get(&(1, 2)), Some(Marshall)));
     }
 
     #[test]
-    fn test_add_piece_overwrite() {
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: true,
-            ..Default::default()
-        };
-        assert!(s.pieces.is_empty());
+    fn add_piece_overwrite() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
+        assert!(state.pieces.is_empty());
 
-        let res = s.add_piece((1, 2), Rank::Miner);
-        assert!(matches!(res, Ok(())));
-        assert!(matches!(s.pieces.get(&(1, 2)), Some(Rank::Miner)));
+        assert!(matches!(state.add_piece((1, 2), Miner), Ok(())));
+        assert!(matches!(state.pieces.get(&(1, 2)), Some(Miner)));
 
-        let res = s.add_piece((1, 2), Rank::Spy);
-        assert!(matches!(res, Ok(())));
-        assert!(matches!(s.pieces.get(&(1, 2)), Some(Rank::Spy)));
+        assert!(matches!(state.add_piece((1, 2), Spy), Ok(())));
+        assert!(matches!(state.pieces.get(&(1, 2)), Some(Spy)));
     }
 
     #[test]
-    fn test_add_piece_too_many() {
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: true,
-            ..Default::default()
-        };
-        assert!(s.pieces.is_empty());
+    fn add_piece_too_many() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
+        assert!(state.pieces.is_empty());
 
-        assert!(matches!(s.add_piece((1, 2), Rank::Marshall), Ok(())));
+        assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
 
         assert!(matches!(
-            s.add_piece((3, 3), Rank::Marshall),
-            Err(SetupError::TooManyWithRank(Rank::Marshall))
+            state.add_piece((3, 3), Marshall),
+            Err(SetupError::TooManyWithRank(Marshall))
         ));
     }
 
     #[test]
-    fn test_add_piece_not_too_many_in_same_position() {
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: true,
-            ..Default::default()
-        };
-        assert!(s.pieces.is_empty());
+    fn add_piece_not_too_many_in_same_position() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
+        assert!(state.pieces.is_empty());
 
-        assert!(matches!(s.add_piece((1, 2), Rank::Marshall), Ok(())));
+        assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
 
-        assert!(matches!(s.add_piece((1, 2), Rank::Marshall), Ok(())));
+        assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
     }
 
     #[test]
-    fn test_add_piece_on_opponents_side() {
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: true,
-            ..Default::default()
-        };
+    fn add_piece_on_opponents_side() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
         assert!(matches!(
-            s.add_piece((9, 9), Rank::Marshall),
+            state.add_piece((9, 9), Marshall),
             Err(SetupError::OutsideStartingArea((9, 9)))
         ));
 
-        let mut s = SetupState::<PedersenCommitment> {
-            starting_player: false,
-            ..Default::default()
-        };
+        let mut state = SetupState::<PedersenCommitment>::new(false);
         assert!(matches!(
-            s.add_piece((0, 0), Rank::Marshall),
+            state.add_piece((0, 0), Marshall),
             Err(SetupError::OutsideStartingArea((0, 0)))
         ));
     }
 
     #[test]
-    fn test_setup() {
-        let mut state = SetupState {
-            starting_player: true,
-            ..Default::default()
-        };
+    fn setup_works() {
+        let mut state = SetupState::<PedersenCommitment>::new(true);
 
         let all_pieces: Vec<Rank> = Rank::iter()
             .flat_map(|r| vec![r; r.placement_limit() as usize].into_iter())
@@ -282,5 +300,80 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[test]
+    fn can_move_captain() {
+        let mut state = default_game_state().unwrap();
+
+        let res = state.pieces.get(&(0, 3));
+        assert!(
+            matches!(res, Some(Piece::Friendly { rank: Captain, .. }),),
+            "expected friendly captain, got {:?}",
+            res
+        );
+        assert!(state.pieces.get(&(0, 4)).is_none());
+
+        assert!(state.perform_move((0, 3), (0, 4)).is_ok());
+        assert!(state.pieces.get(&(0, 3)).is_none());
+        assert!(matches!(
+            state.pieces.get(&(0, 4)),
+            Some(Piece::Friendly { rank: Captain, .. })
+        ));
+    }
+
+    #[test]
+    fn cannot_move_bomb() {
+        let mut state = default_game_state().unwrap();
+
+        // Move Scout up
+        assert!(state.perform_move((1, 3), (1, 4)).is_ok());
+        // Move Sergeant up
+        assert!(state.perform_move((1, 2), (1, 3)).is_ok());
+        // Move Bomb up
+        assert!(matches!(
+            state.perform_move((1, 1), (1, 2)),
+            Err(GameError::ImmobilePieceMoved)
+        ));
+    }
+
+    #[test]
+    fn cannot_move_enemy() {
+        let mut state = default_game_state().unwrap();
+
+        assert!(matches!(
+            state.perform_move((0, 6), (0, 5)),
+            Err(GameError::EnemyPieceMoved)
+        ));
+    }
+
+    #[test]
+    fn cannot_move_nothing() {
+        let mut state = default_game_state().unwrap();
+
+        assert!(matches!(
+            state.perform_move((0, 4), (0, 5)),
+            Err(GameError::NoPieceAtOrigin),
+        ))
+    }
+
+    fn default_game_state() -> Result<GameState<PedersenCommitment>, SetupError> {
+        let mut state = SetupState::new(true);
+
+        #[rustfmt::skip]
+        let pieces = vec![
+            vec![Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain ],
+            vec![Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout   ],
+            vec![Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant],
+            vec![Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner   ],
+        ];
+
+        for x in 0..10 {
+            for y in 0..4 {
+                let res = state.add_piece((x, y), pieces[3 - y][x])?;
+            }
+        }
+
+        state.setup(TestCommunicator::new(true))
     }
 }

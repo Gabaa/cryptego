@@ -1,6 +1,8 @@
+use std::fmt::Debug;
+
 pub(crate) mod pedersen;
 
-pub trait CommitmentScheme {
+pub trait CommitmentScheme: Debug + Default {
     type Randomness;
     type Commitment;
     type Value: From<u8>;

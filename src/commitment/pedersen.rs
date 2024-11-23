@@ -175,4 +175,51 @@ mod tests {
             assert_eq!(c1, c2)
         }
     }
+
+    /// Tests that C(a1, r1) * C(a2, r2) == C(a1 + a2, r1 + r2).
+    #[test]
+    fn multiplication_equals_addition() {
+        let pp = PedersenCommitment::generate_public_parameters(256);
+
+        for _ in 0..20 {
+            let a1 = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
+            let (c1, r1) = PedersenCommitment::commit(&pp, &a1);
+            let a2 = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
+            let (c2, r2) = PedersenCommitment::commit(&pp, &a2);
+            let c = c1.mul_wide(&c2).0.rem(&NonZero::from_uint(pp.p));
+
+            assert!(PedersenCommitment::open(
+                &pp,
+                &a1.add_mod(&a2, &pp.q),
+                &r1.add_mod(&r2, &pp.q),
+                &c
+            ));
+        }
+    }
+
+    /// Tests that C(a1, r1) / C(a2, r2) == C(a1 - a2, r1 - r2).
+    #[test]
+    fn division_equals_subtraction() {
+        let pp = PedersenCommitment::generate_public_parameters(256);
+
+        for _ in 0..20 {
+            let a1 = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
+            let (c1, r1) = PedersenCommitment::commit(&pp, &a1);
+            let a2 = Uint::random_mod(&mut OsRng, &NonZero::from_uint(pp.q));
+            let (c2, r2) = PedersenCommitment::commit(&pp, &a2);
+            let c2_inv = c2.inv_mod(&pp.p);
+            if !bool::from(c2_inv.1) {
+                panic!("no inverse exists")
+            }
+            let c2_inv = c2_inv.0;
+            let c = c1.mul_wide(&c2_inv).0.rem(&NonZero::from_uint(pp.p));
+
+            assert!(PedersenCommitment::open(
+                &pp,
+                &a1.sub_mod(&a2, &pp.q),
+                &r1.sub_mod(&r2, &pp.q),
+                &c
+            ));
+        }
+    }
 }

@@ -4,7 +4,7 @@ pub(crate) mod pedersen;
 
 pub trait CommitmentScheme: Debug + Default {
     type Randomness;
-    type Commitment;
+    type Commitment: PartialEq;
     type Value: From<u8>;
     type PublicParameters;
 
@@ -19,6 +19,15 @@ pub trait CommitmentScheme: Debug + Default {
         pp: &Self::PublicParameters,
         value: &Self::Value,
     ) -> (Self::Commitment, Self::Randomness);
+
+    fn open(
+        pp: &Self::PublicParameters,
+        value: &Self::Value,
+        randomness: &Self::Randomness,
+        commitment: &Self::Commitment,
+    ) -> bool {
+        *commitment == Self::commit_with_randomness(pp, value, randomness)
+    }
 }
 
 pub trait AdditiveCommitmentScheme: CommitmentScheme {

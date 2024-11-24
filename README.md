@@ -22,7 +22,7 @@ correct. Afterward, the roles are flipped.
 
 `P` is the proving player and `V` is the verifying player.
 
-First, `P` must show that they have committed to the correct values. This is done over `n` rounds of the following,
+First, `P` must show that they have committed to the correct ranks. This is done over `n` rounds of the following,
 where `n` is a security parameter to which the parties have agreed.
 
 1. `P` chooses a random permutation `p`. For each rank commitment `c_a = C(a, r)`, `P` computes `c_a' = c_a * C(0, r')`.
@@ -35,7 +35,21 @@ where `n` is a security parameter to which the parties have agreed.
 4. If `P` must reveal the values inside the new rank commitments, `P` sends the list of added randomness values `r + r'`
    and the list of ranks `a` to `V`. `V` checks that `C(a, r + r') = c_a'`.
 
-Then, `P` must show that the movement commitments match the rank commitments. This is done over `n` rounds of the
+Then, `P` must show that they have committed to the correct movement values (0 or 1). This is done over `n` rounds of
+the following.
+
+1. `P` chooses a random permutation `p`. For each rank commitment `c_m = C(CanMove(a), r)`, `P` computes
+   `c_m' = c_m * C(0, r')`. `P` permutes the order of the blinded movement commitments using `p`, and sends the new list
+   to `V`.
+2. `V` chooses whether to make `P` reveal (1) the permutation and blinding factors or (2) the values inside the new
+   movement commitments.
+3. If `P` must reveal the permutation and blinding factors, `P` sends `p` and the list of blinding factors `r'` to `V`.
+   `V` checks that applying the permutation and blinding factors to the original movement commitments yields the new
+   movement commitments.
+4. If `P` must reveal the values inside the new movement commitments, `P` sends the list of added randomness values
+   `r + r'` and the list of ranks `a` to `V`. `V` checks that `C(CanMove(a), r + r') = c_a'`.
+
+Finally, `P` must show that the movement commitments match the rank commitments. This is done over `n` rounds of the
 following.
 
 1. `P` chooses a random permutation `p`. For each rank commitment `c_a = C(a, r)` and movement commitment

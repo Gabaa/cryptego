@@ -3,17 +3,13 @@ use std::marker::PhantomData;
 use strum::Display;
 
 use crate::commitment::CommitmentScheme;
-use crate::model::Commitment;
-use crate::{
-    communication::Communicator,
-    model::{Piece, Rank},
-};
+use crate::model::{Piece, Rank};
+use crate::protocol::{ProtocolReceiver, ProtocolSender};
 
 pub type Position = (usize, usize);
 
-#[derive(Default)]
 pub struct SetupState<CS: CommitmentScheme> {
-    pieces: HashMap<Position, Rank>,
+    pieces: [Option<Rank>; 40],
     starting_player: bool,
     phantom_data: PhantomData<CS>,
 }
@@ -21,8 +17,9 @@ pub struct SetupState<CS: CommitmentScheme> {
 impl<CS: CommitmentScheme> SetupState<CS> {
     pub fn new(starting_player: bool) -> Self {
         SetupState {
+            pieces: [None; 40],
             starting_player,
-            ..Default::default()
+            phantom_data: PhantomData,
         }
     }
 
@@ -31,17 +28,23 @@ impl<CS: CommitmentScheme> SetupState<CS> {
             return Err(SetupError::OutsideStartingArea(position));
         }
 
-        let existing_rank = self.pieces.get(&position);
-        if existing_rank.is_some() && *existing_rank.unwrap() == rank {
+        let index = self.position_to_index(position);
+        let existing_rank = self.pieces[index];
+        if existing_rank.is_some() && existing_rank.unwrap() == rank {
             return Ok(());
         }
 
-        let count = self.pieces.values().filter(|&&r| r == rank).count();
+        let count = self
+            .pieces
+            .iter()
+            .flat_map(|r| r.into_iter())
+            .filter(|&&r| r == rank)
+            .count();
         if count >= rank.placement_limit().into() {
             return Err(SetupError::TooManyWithRank(rank));
         }
 
-        self.pieces.insert(position, rank);
+        self.pieces[index] = Some(rank);
 
         Ok(())
     }
@@ -55,10 +58,19 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         }
     }
 
+    fn position_to_index(&self, position: Position) -> usize {
+        if self.starting_player {
+            position.0 + position.1 * 10
+        } else {
+            9 - position.0 + (9 - position.1) * 10
+        }
+    }
+
     /// Perform setup procedure.
     pub fn setup(
         self,
-        mut communicator: impl Communicator<CS>,
+        sender: &impl ProtocolSender<CS>,
+        receiver: &impl ProtocolReceiver<CS>,
     ) -> Result<GameState<CS>, SetupError> {
         if !self.ready_for_setup() {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
@@ -67,73 +79,109 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         let mut pieces = HashMap::new();
 
         if self.starting_player {
-            self.compute_and_send_piece_setup(&mut communicator, &mut pieces)?;
-            self.receive_piece_setup(&mut communicator, &mut pieces)?;
+            self.send_and_prove_setup(sender, receiver)?;
+            self.receive_and_verify_setup(sender, receiver, &mut pieces)?;
         } else {
-            self.receive_piece_setup(&mut communicator, &mut pieces)?;
-            self.compute_and_send_piece_setup(&mut communicator, &mut pieces)?;
+            self.receive_and_verify_setup(sender, receiver, &mut pieces)?;
+            self.send_and_prove_setup(sender, receiver)?;
         }
 
         let game_state = GameState::new(pieces);
         Ok(game_state)
     }
 
-    fn compute_and_send_piece_setup(
+    fn send_and_prove_setup(
         &self,
-        communicator: &mut impl Communicator<CS>,
-        pieces: &mut HashMap<(usize, usize), Piece<CS>>,
+        sender: &impl ProtocolSender<CS>,
+        receiver: &impl ProtocolReceiver<CS>,
     ) -> Result<(), SetupError> {
-        let pp = communicator.receive_commitment_scheme_parameters();
-        if !CS::check_public_parameters(&pp) {
-            return Err(SetupError::CommitmentSchemeParametersInvalid);
-        }
+        // let pp = communicator.receive_commitment_scheme_parameters();
+        // if !CS::check_public_parameters(&pp) {
+        //     return Err(SetupError::CommitmentSchemeParametersInvalid);
+        // }
+        //
+        // for (&pos, &rank) in &self.pieces {
+        //     let (c_m, r_m) = CS::commit(&pp, &CS::Value::from(rank.can_move() as u8));
+        //
+        //     let (c_r, r_r) = CS::commit(&pp, &CS::Value::from(rank as u8));
+        //
+        //     communicator.send_piece(pos, &c_m, &c_r);
+        //
+        //     let piece = Piece::Friendly {
+        //         rank,
+        //         move_rand: r_m,
+        //         rank_rand: r_r,
+        //     };
+        //     pieces.insert(pos, piece);
+        // }
+        //
+        // Ok(())
 
-        for (&pos, &rank) in &self.pieces {
-            let (c_m, r_m) = CS::commit(&pp, &CS::Value::from(rank.can_move() as u8));
+        // STAGE 1: Receive public parameters
+        let pp = crate::protocol::setup::prover::receive_public_parameters(receiver);
 
-            let (c_r, r_r) = CS::commit(&pp, &CS::Value::from(rank as u8));
+        // STAGE 2: Send rank and movement commitments
+        let ranks = self.pieces.map(|r| r.unwrap() as isize as u8);
+        let can_move = self.pieces.map(|r| r.unwrap().can_move());
+        let (rank_randomness, movement_randomness) =
+            crate::protocol::setup::prover::send_commitments(sender, &pp, &ranks, &can_move);
 
-            communicator.send_piece(pos, &c_m, &c_r);
+        // STAGE 3: Prove that committed ranks are valid
+        crate::protocol::setup::prover::prove_correct_ranks();
 
-            let piece = Piece::Friendly {
-                rank,
-                move_rand: r_m,
-                rank_rand: r_r,
-            };
-            pieces.insert(pos, piece);
-        }
+        // STAGE 4: Prove that committed movement values are valid
+        crate::protocol::setup::prover::prove_correct_movement();
+
+        // STAGE 5: Prove that movement values match ranks
+        crate::protocol::setup::prover::prove_matching_rank_and_movement();
 
         Ok(())
     }
 
-    fn receive_piece_setup(
+    fn receive_and_verify_setup(
         &self,
-        communicator: &mut impl Communicator<CS>,
+        sender: &impl ProtocolSender<CS>,
+        receiver: &impl ProtocolReceiver<CS>,
         pieces: &mut HashMap<(usize, usize), Piece<CS>>,
     ) -> Result<(), SetupError> {
+        // communicator.send_commitment_scheme_parameters(&pp);
+        //
+        // for _ in 0..40 {
+        //     let (pos, c_m, c_r) = communicator.receive_piece();
+        //     if pieces.contains_key(&pos) {
+        //         return Err(SetupError::MultiplePiecesInSamePosition(pos));
+        //     }
+        //
+        //     let piece = Piece::Enemy {
+        //         move_com: Commitment::Closed(c_m),
+        //         rank_com: Commitment::Closed(c_r),
+        //     };
+        //
+        //     pieces.insert(pos, piece);
+        // }
+
+        // STAGE 1: Receive public parameters
         // TODO: Use bigger security parameter.
         let pp = CS::generate_public_parameters(256);
-        communicator.send_commitment_scheme_parameters(&pp);
+        crate::protocol::setup::verifier::send_public_parameters(sender, &pp);
 
-        for _ in 0..40 {
-            let (pos, c_m, c_r) = communicator.receive_piece();
-            if pieces.contains_key(&pos) {
-                return Err(SetupError::MultiplePiecesInSamePosition(pos));
-            }
+        // STAGE 2: Receive rank and movement commitments
+        crate::protocol::setup::verifier::recv_commitments();
 
-            let piece = Piece::Enemy {
-                move_com: Commitment::Closed(c_m),
-                rank_com: Commitment::Closed(c_r),
-            };
+        // STAGE 3: Verify that committed ranks are valid
+        crate::protocol::setup::verifier::verify_correct_ranks();
 
-            pieces.insert(pos, piece);
-        }
+        // STAGE 4: Verify that committed movement values are valid
+        crate::protocol::setup::verifier::verify_correct_movement();
+
+        // STAGE 5: Verify that movement values match ranks
+        crate::protocol::setup::verifier::verify_matching_rank_and_movement();
 
         Ok(())
     }
 
     fn ready_for_setup(&self) -> bool {
-        (0..10).all(|x| (0..4).all(|y| self.pieces.contains_key(&(x, y))))
+        self.pieces.iter().all(|rank| rank.is_some())
     }
 }
 
@@ -197,41 +245,41 @@ pub enum GameError {
 mod tests {
     use super::*;
     use crate::commitment::pedersen::PedersenCommitment;
-    use crate::communication::test_tools::TestCommunicator;
     use crate::model::Rank::{
         Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant,
         Spy,
     };
+    use crate::protocol::testing::TestCommunicator;
     use strum::IntoEnumIterator;
 
     #[test]
     fn add_piece() {
         let mut state = SetupState::<PedersenCommitment>::new(true);
-        assert!(state.pieces.is_empty());
+        assert!(state.pieces.iter().all(|p| p.is_none()));
 
         assert!(state.add_piece((0, 0), Bomb).is_ok());
-        assert!(matches!(state.pieces.get(&(0, 0)), Some(Bomb)));
+        assert!(matches!(state.pieces[0], Some(Bomb)));
 
         assert!(state.add_piece((1, 2), Marshall).is_ok());
-        assert!(matches!(state.pieces.get(&(1, 2)), Some(Marshall)));
+        assert!(matches!(state.pieces[21], Some(Marshall)));
     }
 
     #[test]
     fn add_piece_overwrite() {
         let mut state = SetupState::<PedersenCommitment>::new(true);
-        assert!(state.pieces.is_empty());
+        assert!(state.pieces.iter().all(|p| p.is_none()));
 
         assert!(matches!(state.add_piece((1, 2), Miner), Ok(())));
-        assert!(matches!(state.pieces.get(&(1, 2)), Some(Miner)));
+        assert!(matches!(state.pieces[21], Some(Miner)));
 
         assert!(matches!(state.add_piece((1, 2), Spy), Ok(())));
-        assert!(matches!(state.pieces.get(&(1, 2)), Some(Spy)));
+        assert!(matches!(state.pieces[21], Some(Spy)));
     }
 
     #[test]
     fn add_piece_too_many() {
         let mut state = SetupState::<PedersenCommitment>::new(true);
-        assert!(state.pieces.is_empty());
+        assert!(state.pieces.iter().all(|p| p.is_none()));
 
         assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
 
@@ -244,7 +292,7 @@ mod tests {
     #[test]
     fn add_piece_not_too_many_in_same_position() {
         let mut state = SetupState::<PedersenCommitment>::new(true);
-        assert!(state.pieces.is_empty());
+        assert!(state.pieces.iter().all(|p| p.is_none()));
 
         assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
 
@@ -281,7 +329,8 @@ mod tests {
             }
         }
 
-        let state = state.setup(TestCommunicator::new(true)).unwrap();
+        let communicator = TestCommunicator::new();
+        let state = state.setup(&communicator, &communicator).unwrap();
 
         assert_eq!(state.pieces.len(), 80);
 
@@ -370,10 +419,12 @@ mod tests {
 
         for x in 0..10 {
             for y in 0..4 {
-                let res = state.add_piece((x, y), pieces[3 - y][x])?;
+                // Note the inversion of the y-index.
+                state.add_piece((x, y), pieces[3 - y][x])?;
             }
         }
 
-        state.setup(TestCommunicator::new(true))
+        let communicator = TestCommunicator::new();
+        state.setup(&communicator, &communicator)
     }
 }

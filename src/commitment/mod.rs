@@ -6,7 +6,7 @@ pub trait CommitmentScheme: Debug + Default {
     type Randomness;
     type Commitment: PartialEq;
     type Value: From<u8>;
-    type PublicParameters;
+    type PublicParameters: Clone;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;
     fn check_public_parameters(pp: &Self::PublicParameters) -> bool;

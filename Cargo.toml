@@ -8,3 +8,6 @@ crypto-bigint = { version = "0.5.5", features = ["rand_core"] }
 crypto-primes = "0.5.0"
 rand = "0.8.5"
 strum = { version = "0.26", features = ["derive"] }
+
+[dev-dependencies]
+mockall = "0.13.1"

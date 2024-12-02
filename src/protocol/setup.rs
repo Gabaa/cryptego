@@ -1,15 +1,15 @@
 pub mod prover {
     use crate::commitment::CommitmentScheme;
-    use crate::protocol::{ProtocolReceiver, ProtocolSender};
+    use crate::protocol::ProtocolConnection;
 
     pub fn receive_public_parameters<CS: CommitmentScheme>(
-        receiver: &impl ProtocolReceiver<CS>,
+        receiver: &impl ProtocolConnection<CS>,
     ) -> CS::PublicParameters {
         receiver.recv_public_parameters()
     }
 
     pub fn send_commitments<CS: CommitmentScheme>(
-        sender: &impl ProtocolSender<CS>,
+        conn: &impl ProtocolConnection<CS>,
         public_parameters: &CS::PublicParameters,
         ranks: &[u8],
         can_move: &[bool],
@@ -35,41 +35,45 @@ pub mod prover {
             move_rand.push(r_move);
         }
 
-        sender.send_commitments(&rank_comm);
-        sender.send_commitments(&move_comm);
+        conn.send_commitments(&rank_comm);
+        conn.send_commitments(&move_comm);
 
         (rank_rand, move_rand)
     }
 
-    pub fn prove_correct_ranks() {
-        todo!()
-    }
+    pub fn prove_correct_ranks<CS: CommitmentScheme>(_conn: &impl ProtocolConnection<CS>) {}
 
-    pub fn prove_correct_movement() {
-        todo!()
-    }
+    pub fn prove_correct_movement<CS: CommitmentScheme>(_conn: &impl ProtocolConnection<CS>) {}
 
-    pub fn prove_matching_rank_and_movement() {
-        todo!()
+    pub fn prove_matching_rank_and_movement<CS: CommitmentScheme>(
+        _conn: &impl ProtocolConnection<CS>,
+    ) {
     }
 }
 
 pub mod verifier {
     use crate::commitment::CommitmentScheme;
-    use crate::protocol::ProtocolSender;
+    use crate::protocol::ProtocolConnection;
 
     pub fn send_public_parameters<CS: CommitmentScheme>(
-        sender: &impl ProtocolSender<CS>,
+        conn: &impl ProtocolConnection<CS>,
         public_parameters: &CS::PublicParameters,
     ) {
-        sender.send_public_parameters(public_parameters);
+        conn.send_public_parameters(public_parameters);
     }
 
-    pub fn recv_commitments() {}
+    pub fn recv_commitments<CS: CommitmentScheme>(
+        conn: &impl ProtocolConnection<CS>,
+    ) -> (Vec<CS::Commitment>, Vec<CS::Commitment>) {
+        (conn.recv_commitments(), conn.recv_commitments())
+    }
 
-    pub fn verify_correct_ranks() {}
+    pub fn verify_correct_ranks<CS: CommitmentScheme>(_conn: &impl ProtocolConnection<CS>) {}
 
-    pub fn verify_correct_movement() {}
+    pub fn verify_correct_movement<CS: CommitmentScheme>(_conn: &impl ProtocolConnection<CS>) {}
 
-    pub fn verify_matching_rank_and_movement() {}
+    pub fn verify_matching_rank_and_movement<CS: CommitmentScheme>(
+        _conn: &impl ProtocolConnection<CS>,
+    ) {
+    }
 }

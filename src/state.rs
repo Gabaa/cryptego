@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::iter::zip;
 use std::marker::PhantomData;
 use strum::Display;
 
 use crate::commitment::CommitmentScheme;
-use crate::model::{Piece, Rank};
-use crate::protocol::{ProtocolReceiver, ProtocolSender};
+use crate::model::{Commitment, Piece, Rank};
+use crate::protocol::ProtocolConnection;
 
 pub type Position = (usize, usize);
 
@@ -28,7 +29,7 @@ impl<CS: CommitmentScheme> SetupState<CS> {
             return Err(SetupError::OutsideStartingArea(position));
         }
 
-        let index = self.position_to_index(position);
+        let index = self.position_to_index(position, self.starting_player);
         let existing_rank = self.pieces[index];
         if existing_rank.is_some() && existing_rank.unwrap() == rank {
             return Ok(());
@@ -58,20 +59,24 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         }
     }
 
-    fn position_to_index(&self, position: Position) -> usize {
-        if self.starting_player {
+    fn position_to_index(&self, position: Position, starting_player: bool) -> usize {
+        if starting_player {
             position.0 + position.1 * 10
         } else {
             9 - position.0 + (9 - position.1) * 10
         }
     }
 
+    fn index_to_position(&self, index: usize, starting_player: bool) -> Position {
+        if starting_player {
+            (index % 10, index / 10)
+        } else {
+            (9 - (index % 10), 9 - (index / 10))
+        }
+    }
+
     /// Perform setup procedure.
-    pub fn setup(
-        self,
-        sender: &impl ProtocolSender<CS>,
-        receiver: &impl ProtocolReceiver<CS>,
-    ) -> Result<GameState<CS>, SetupError> {
+    pub fn setup(self, conn: &impl ProtocolConnection<CS>) -> Result<GameState<CS>, SetupError> {
         if !self.ready_for_setup() {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
         }
@@ -79,11 +84,11 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         let mut pieces = HashMap::new();
 
         if self.starting_player {
-            self.send_and_prove_setup(sender, receiver)?;
-            self.receive_and_verify_setup(sender, receiver, &mut pieces)?;
+            self.send_and_prove_setup(conn, &mut pieces)?;
+            self.receive_and_verify_setup(conn, &mut pieces)?;
         } else {
-            self.receive_and_verify_setup(sender, receiver, &mut pieces)?;
-            self.send_and_prove_setup(sender, receiver)?;
+            self.receive_and_verify_setup(conn, &mut pieces)?;
+            self.send_and_prove_setup(conn, &mut pieces)?;
         }
 
         let game_state = GameState::new(pieces);
@@ -92,8 +97,8 @@ impl<CS: CommitmentScheme> SetupState<CS> {
 
     fn send_and_prove_setup(
         &self,
-        sender: &impl ProtocolSender<CS>,
-        receiver: &impl ProtocolReceiver<CS>,
+        conn: &impl ProtocolConnection<CS>,
+        pieces: &mut HashMap<Position, Piece<CS>>,
     ) -> Result<(), SetupError> {
         // let pp = communicator.receive_commitment_scheme_parameters();
         // if !CS::check_public_parameters(&pp) {
@@ -118,30 +123,45 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         // Ok(())
 
         // STAGE 1: Receive public parameters
-        let pp = crate::protocol::setup::prover::receive_public_parameters(receiver);
+        let pp = crate::protocol::setup::prover::receive_public_parameters(conn);
 
         // STAGE 2: Send rank and movement commitments
-        let ranks = self.pieces.map(|r| r.unwrap() as isize as u8);
-        let can_move = self.pieces.map(|r| r.unwrap().can_move());
+        let ranks = self.pieces.map(|r| r.unwrap());
+        let rank_values = ranks.map(|r| r as isize as u8);
+        let can_move = ranks.map(|r| r.can_move());
         let (rank_randomness, movement_randomness) =
-            crate::protocol::setup::prover::send_commitments(sender, &pp, &ranks, &can_move);
+            crate::protocol::setup::prover::send_commitments(conn, &pp, &rank_values, &can_move);
+
+        debug_assert_eq!(ranks.len(), rank_randomness.len());
+        debug_assert_eq!(ranks.len(), movement_randomness.len());
+
+        zip(ranks, zip(rank_randomness, movement_randomness))
+            .enumerate()
+            .for_each(|(i, (rank, (rank_rand, move_rand)))| {
+                let pos = self.index_to_position(i, self.starting_player);
+                let piece = Piece::Friendly {
+                    rank,
+                    move_rand,
+                    rank_rand,
+                };
+                pieces.insert(pos, piece);
+            });
 
         // STAGE 3: Prove that committed ranks are valid
-        crate::protocol::setup::prover::prove_correct_ranks();
+        crate::protocol::setup::prover::prove_correct_ranks(conn);
 
         // STAGE 4: Prove that committed movement values are valid
-        crate::protocol::setup::prover::prove_correct_movement();
+        crate::protocol::setup::prover::prove_correct_movement(conn);
 
         // STAGE 5: Prove that movement values match ranks
-        crate::protocol::setup::prover::prove_matching_rank_and_movement();
+        crate::protocol::setup::prover::prove_matching_rank_and_movement(conn);
 
         Ok(())
     }
 
     fn receive_and_verify_setup(
         &self,
-        sender: &impl ProtocolSender<CS>,
-        receiver: &impl ProtocolReceiver<CS>,
+        conn: &impl ProtocolConnection<CS>,
         pieces: &mut HashMap<(usize, usize), Piece<CS>>,
     ) -> Result<(), SetupError> {
         // communicator.send_commitment_scheme_parameters(&pp);
@@ -163,19 +183,34 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         // STAGE 1: Receive public parameters
         // TODO: Use bigger security parameter.
         let pp = CS::generate_public_parameters(256);
-        crate::protocol::setup::verifier::send_public_parameters(sender, &pp);
+        crate::protocol::setup::verifier::send_public_parameters(conn, &pp);
 
         // STAGE 2: Receive rank and movement commitments
-        crate::protocol::setup::verifier::recv_commitments();
+        let (rank_commitments, movement_commitments) =
+            crate::protocol::setup::verifier::recv_commitments(conn);
+
+        debug_assert_eq!(40, rank_commitments.len());
+        debug_assert_eq!(40, movement_commitments.len());
+
+        zip(rank_commitments, movement_commitments)
+            .enumerate()
+            .for_each(|(i, (rank_commitment, movement_commitment))| {
+                let pos = self.index_to_position(i, !self.starting_player);
+                let piece = Piece::Enemy {
+                    move_com: Commitment::Closed(movement_commitment),
+                    rank_com: Commitment::Closed(rank_commitment),
+                };
+                pieces.insert(pos, piece);
+            });
 
         // STAGE 3: Verify that committed ranks are valid
-        crate::protocol::setup::verifier::verify_correct_ranks();
+        crate::protocol::setup::verifier::verify_correct_ranks(conn);
 
         // STAGE 4: Verify that committed movement values are valid
-        crate::protocol::setup::verifier::verify_correct_movement();
+        crate::protocol::setup::verifier::verify_correct_movement(conn);
 
         // STAGE 5: Verify that movement values match ranks
-        crate::protocol::setup::verifier::verify_matching_rank_and_movement();
+        crate::protocol::setup::verifier::verify_matching_rank_and_movement(conn);
 
         Ok(())
     }
@@ -249,7 +284,8 @@ mod tests {
         Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant,
         Spy,
     };
-    use crate::protocol::testing::TestCommunicator;
+    use crate::protocol::MockProtocolConnection;
+    use crypto_bigint::Uint;
     use strum::IntoEnumIterator;
 
     #[test]
@@ -329,8 +365,20 @@ mod tests {
             }
         }
 
-        let communicator = TestCommunicator::new();
-        let state = state.setup(&communicator, &communicator).unwrap();
+        let mut conn = MockProtocolConnection::new();
+
+        // As prover:
+        conn.expect_recv_public_parameters()
+            .return_const(PedersenCommitment::generate_public_parameters(256));
+        conn.expect_send_commitments().times(2).return_const(());
+
+        // As verifier:
+        conn.expect_send_public_parameters().return_const(());
+        conn.expect_recv_commitments()
+            .times(2)
+            .returning(|| vec![Uint::from(2u8); 40]);
+
+        let state = state.setup(&conn).unwrap();
 
         assert_eq!(state.pieces.len(), 80);
 
@@ -353,7 +401,7 @@ mod tests {
 
     #[test]
     fn can_move_captain() {
-        let mut state = default_game_state().unwrap();
+        let (mut state, conn) = default_game_state().unwrap();
 
         let res = state.pieces.get(&(0, 3));
         assert!(
@@ -373,7 +421,7 @@ mod tests {
 
     #[test]
     fn cannot_move_bomb() {
-        let mut state = default_game_state().unwrap();
+        let (mut state, _) = default_game_state().unwrap();
 
         // Move Scout up
         assert!(state.perform_move((1, 3), (1, 4)).is_ok());
@@ -388,7 +436,7 @@ mod tests {
 
     #[test]
     fn cannot_move_enemy() {
-        let mut state = default_game_state().unwrap();
+        let (mut state, _) = default_game_state().unwrap();
 
         assert!(matches!(
             state.perform_move((0, 6), (0, 5)),
@@ -398,7 +446,7 @@ mod tests {
 
     #[test]
     fn cannot_move_nothing() {
-        let mut state = default_game_state().unwrap();
+        let (mut state, _) = default_game_state().unwrap();
 
         assert!(matches!(
             state.perform_move((0, 4), (0, 5)),
@@ -406,25 +454,50 @@ mod tests {
         ))
     }
 
-    fn default_game_state() -> Result<GameState<PedersenCommitment>, SetupError> {
-        let mut state = SetupState::new(true);
+    #[rustfmt::skip]
+    const DEFAULT_PIECE_SETUP: [Rank; 40] = [
+        Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner,
+        Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant,
+        Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout,
+        Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain,
+    ];
 
-        #[rustfmt::skip]
-        let pieces = vec![
-            vec![Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain ],
-            vec![Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout   ],
-            vec![Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant],
-            vec![Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner   ],
-        ];
+    fn default_setup_state() -> Result<SetupState<PedersenCommitment>, SetupError> {
+        let mut state = SetupState::new(true);
 
         for x in 0..10 {
             for y in 0..4 {
-                // Note the inversion of the y-index.
-                state.add_piece((x, y), pieces[3 - y][x])?;
+                state.add_piece((x, y), DEFAULT_PIECE_SETUP[x + y * 10])?;
             }
         }
 
-        let communicator = TestCommunicator::new();
-        state.setup(&communicator, &communicator)
+        Ok(state)
+    }
+
+    fn default_game_state() -> Result<
+        (
+            GameState<PedersenCommitment>,
+            MockProtocolConnection<PedersenCommitment>,
+        ),
+        SetupError,
+    > {
+        let state = default_setup_state()?;
+
+        let mut conn = MockProtocolConnection::new();
+
+        // As prover:
+        conn.expect_recv_public_parameters()
+            .return_const(PedersenCommitment::generate_public_parameters(256));
+        conn.expect_send_commitments().times(2).return_const(());
+
+        // As verifier:
+        conn.expect_send_public_parameters().return_const(());
+        conn.expect_recv_commitments()
+            .times(2)
+            .returning(|| vec![Uint::from(2u8); 40]);
+
+        let res = state.setup(&conn);
+        conn.checkpoint();
+        res.map(|state| (state, conn))
     }
 }

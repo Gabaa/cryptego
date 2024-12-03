@@ -1,4 +1,5 @@
 use std::fmt::Debug;
+use std::iter::zip;
 
 pub(crate) mod pedersen;
 
@@ -36,4 +37,13 @@ pub trait AdditiveCommitmentScheme: CommitmentScheme {
         c: &Self::Commitment,
         d: &Self::Commitment,
     ) -> Self::Commitment;
+
+    fn add_all(
+        pp: &Self::PublicParameters,
+        cs: &[Self::Commitment],
+        ds: &[Self::Commitment],
+    ) -> Vec<Self::Commitment> {
+        assert_eq!(cs.len(), ds.len());
+        zip(cs, ds).map(|(c, d)| Self::add(pp, c, d)).collect()
+    }
 }

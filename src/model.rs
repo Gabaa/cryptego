@@ -1,28 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::commitment::CommitmentScheme;
 use strum::{Display, EnumIter};
-
-#[derive(Debug)]
-pub enum Commitment<C, V> {
-    Opened(V),
-    Closed(C),
-}
-
-pub type CanMove = bool;
-
-#[derive(Debug)]
-pub enum Piece<CS: CommitmentScheme> {
-    Friendly {
-        rank: Rank,
-        move_rand: CS::Randomness,
-        rank_rand: CS::Randomness,
-    },
-    Enemy {
-        move_com: Commitment<CS::Commitment, CS::Value>,
-        rank_com: Commitment<CS::Commitment, CS::Value>,
-    },
-}
 
 #[derive(PartialEq, PartialOrd, EnumIter, Clone, Copy, Debug, Display)]
 pub enum Rank {
@@ -41,7 +19,7 @@ pub enum Rank {
 }
 
 impl Rank {
-    pub fn can_move(&self) -> CanMove {
+    pub fn can_move(&self) -> bool {
         *self != Self::Flag && *self != Self::Bomb
     }
 

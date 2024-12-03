@@ -2,8 +2,6 @@ use crate::commitment::CommitmentScheme;
 #[cfg(test)]
 use mockall::automock;
 
-pub mod setup;
-
 #[cfg_attr(test, automock)]
 pub trait ProtocolConnection<CS: CommitmentScheme> {
     fn recv_public_parameters(&self) -> CS::PublicParameters;

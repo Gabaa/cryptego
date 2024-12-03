@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
 use crate::commitment::CommitmentScheme;
-use crate::model::{Piece, Rank};
-use crate::protocol::ProtocolConnection;
-use crate::state::Position;
+use crate::model::Rank;
+use crate::state::{Piece, Position};
 
 #[derive(Default)]
 pub struct GameState<CS: CommitmentScheme> {
@@ -68,7 +67,7 @@ mod tests {
 
     #[test]
     fn can_move_captain() {
-        let (mut state, conn) = default_game_state().unwrap();
+        let (mut state, _conn) = default_game_state().unwrap();
 
         let res = state.pieces.get(&(0, 3));
         assert!(

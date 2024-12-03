@@ -1,7 +1,36 @@
+use crate::commitment::CommitmentScheme;
+use crate::model::Rank;
+
 pub mod game;
 pub mod setup;
 
 pub type Position = (usize, usize);
+
+#[derive(Debug)]
+pub struct KnownCommitment<CS: CommitmentScheme> {
+    value: CS::Value,
+    randomness: CS::Randomness,
+    commitment: CS::Commitment,
+}
+
+#[derive(Debug)]
+pub enum Commitment<CS: CommitmentScheme> {
+    Closed(CS::Commitment),
+    Opened(KnownCommitment<CS>),
+}
+
+#[derive(Debug)]
+pub enum Piece<CS: CommitmentScheme> {
+    Friendly {
+        rank: Rank,
+        move_com: KnownCommitment<CS>,
+        rank_com: KnownCommitment<CS>,
+    },
+    Enemy {
+        move_com: Commitment<CS>,
+        rank_com: Commitment<CS>,
+    },
+}
 
 #[cfg(test)]
 pub mod test_tools {

@@ -3,19 +3,19 @@ use std::iter::zip;
 use std::marker::PhantomData;
 use strum::Display;
 
-use crate::commitment::CommitmentScheme;
-use crate::model::{Commitment, Piece, Rank};
+use crate::commitment::AdditiveCommitmentScheme;
+use crate::model::Rank;
 use crate::protocol::ProtocolConnection;
 use crate::state::game::GameState;
-use crate::state::Position;
+use crate::state::{Commitment, KnownCommitment, Piece, Position};
 
-pub struct SetupState<CS: CommitmentScheme> {
+pub struct SetupState<CS: AdditiveCommitmentScheme> {
     pieces: [Option<Rank>; 40],
     starting_player: bool,
     phantom_data: PhantomData<CS>,
 }
 
-impl<CS: CommitmentScheme> SetupState<CS> {
+impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
     pub fn new(starting_player: bool) -> Self {
         SetupState {
             pieces: [None; 40],
@@ -100,61 +100,59 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         conn: &impl ProtocolConnection<CS>,
         pieces: &mut HashMap<Position, Piece<CS>>,
     ) -> Result<(), SetupError> {
-        // let pp = communicator.receive_commitment_scheme_parameters();
-        // if !CS::check_public_parameters(&pp) {
-        //     return Err(SetupError::CommitmentSchemeParametersInvalid);
-        // }
-        //
-        // for (&pos, &rank) in &self.pieces {
-        //     let (c_m, r_m) = CS::commit(&pp, &CS::Value::from(rank.can_move() as u8));
-        //
-        //     let (c_r, r_r) = CS::commit(&pp, &CS::Value::from(rank as u8));
-        //
-        //     communicator.send_piece(pos, &c_m, &c_r);
-        //
-        //     let piece = Piece::Friendly {
-        //         rank,
-        //         move_rand: r_m,
-        //         rank_rand: r_r,
-        //     };
-        //     pieces.insert(pos, piece);
-        // }
-        //
-        // Ok(())
-
-        // STAGE 1: Receive public parameters
-        let pp = crate::protocol::setup::prover::receive_public_parameters(conn);
-
-        // STAGE 2: Send rank and movement commitments
+        // Safe, since we have already checked that we are ready for setup.
         let ranks = self.pieces.map(|r| r.unwrap());
-        let rank_values = ranks.map(|r| r as isize as u8);
-        let can_move = ranks.map(|r| r.can_move());
-        let (rank_randomness, movement_randomness) =
-            crate::protocol::setup::prover::send_commitments(conn, &pp, &rank_values, &can_move);
 
-        debug_assert_eq!(ranks.len(), rank_randomness.len());
-        debug_assert_eq!(ranks.len(), movement_randomness.len());
+        // Get public parameters
+        let pp = conn.recv_public_parameters();
 
-        zip(ranks, zip(rank_randomness, movement_randomness))
+        // Create commitments
+        let known_rank_commitments = ranks.map(|rank| {
+            let value = CS::Value::from(rank as isize as u8);
+            let (commitment, randomness) = CS::commit(&pp, &value);
+            KnownCommitment::<CS> {
+                value,
+                randomness,
+                commitment,
+            }
+        });
+        let known_move_commitments = ranks.map(|rank| {
+            let value = CS::Value::from(rank.can_move() as u8);
+            let (commitment, randomness) = CS::commit(&pp, &value);
+            KnownCommitment::<CS> {
+                value,
+                randomness,
+                commitment,
+            }
+        });
+
+        // Send commitments
+        let rank_commitments = known_rank_commitments
+            .iter()
+            .map(|c| c.commitment.clone())
+            .collect::<Vec<_>>();
+        conn.send_commitments(&rank_commitments);
+        let move_commitments = known_move_commitments
+            .iter()
+            .map(|c| c.commitment.clone())
+            .collect::<Vec<_>>();
+        conn.send_commitments(&move_commitments);
+
+        // Store pieces
+        zip(ranks, zip(known_rank_commitments, known_move_commitments))
             .enumerate()
-            .for_each(|(i, (rank, (rank_rand, move_rand)))| {
-                let pos = self.index_to_position(i, self.starting_player);
-                let piece = Piece::Friendly {
-                    rank,
-                    move_rand,
-                    rank_rand,
-                };
-                pieces.insert(pos, piece);
+            .for_each(|(i, (rank, (rank_com, move_com)))| {
+                pieces.insert(
+                    self.index_to_position(i, self.starting_player),
+                    Piece::Friendly {
+                        rank,
+                        move_com,
+                        rank_com,
+                    },
+                );
             });
 
-        // STAGE 3: Prove that committed ranks are valid
-        crate::protocol::setup::prover::prove_correct_ranks(conn);
-
-        // STAGE 4: Prove that committed movement values are valid
-        crate::protocol::setup::prover::prove_correct_movement(conn);
-
-        // STAGE 5: Prove that movement values match ranks
-        crate::protocol::setup::prover::prove_matching_rank_and_movement(conn);
+        // TODO: Prove correctness
 
         Ok(())
     }
@@ -164,53 +162,28 @@ impl<CS: CommitmentScheme> SetupState<CS> {
         conn: &impl ProtocolConnection<CS>,
         pieces: &mut HashMap<(usize, usize), Piece<CS>>,
     ) -> Result<(), SetupError> {
-        // communicator.send_commitment_scheme_parameters(&pp);
-        //
-        // for _ in 0..40 {
-        //     let (pos, c_m, c_r) = communicator.receive_piece();
-        //     if pieces.contains_key(&pos) {
-        //         return Err(SetupError::MultiplePiecesInSamePosition(pos));
-        //     }
-        //
-        //     let piece = Piece::Enemy {
-        //         move_com: Commitment::Closed(c_m),
-        //         rank_com: Commitment::Closed(c_r),
-        //     };
-        //
-        //     pieces.insert(pos, piece);
-        // }
-
-        // STAGE 1: Receive public parameters
-        // TODO: Use bigger security parameter.
+        // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
-        crate::protocol::setup::verifier::send_public_parameters(conn, &pp);
+        conn.send_public_parameters(&pp);
 
-        // STAGE 2: Receive rank and movement commitments
-        let (rank_commitments, movement_commitments) =
-            crate::protocol::setup::verifier::recv_commitments(conn);
+        // Receive commitments
+        let rank_commitments = conn.recv_commitments();
+        let move_commitments = conn.recv_commitments();
 
-        debug_assert_eq!(40, rank_commitments.len());
-        debug_assert_eq!(40, movement_commitments.len());
-
-        zip(rank_commitments, movement_commitments)
+        // Store pieces
+        zip(rank_commitments, move_commitments)
             .enumerate()
-            .for_each(|(i, (rank_commitment, movement_commitment))| {
-                let pos = self.index_to_position(i, !self.starting_player);
-                let piece = Piece::Enemy {
-                    move_com: Commitment::Closed(movement_commitment),
-                    rank_com: Commitment::Closed(rank_commitment),
-                };
-                pieces.insert(pos, piece);
+            .for_each(|(i, (rank_com, move_com))| {
+                pieces.insert(
+                    self.index_to_position(i, !self.starting_player),
+                    Piece::Enemy {
+                        move_com: Commitment::Closed(move_com),
+                        rank_com: Commitment::Closed(rank_com),
+                    },
+                );
             });
 
-        // STAGE 3: Verify that committed ranks are valid
-        crate::protocol::setup::verifier::verify_correct_ranks(conn);
-
-        // STAGE 4: Verify that committed movement values are valid
-        crate::protocol::setup::verifier::verify_correct_movement(conn);
-
-        // STAGE 5: Verify that movement values match ranks
-        crate::protocol::setup::verifier::verify_matching_rank_and_movement(conn);
+        // TODO: Verify correctness
 
         Ok(())
     }
@@ -233,11 +206,11 @@ pub enum SetupError {
 mod tests {
     use super::*;
     use crate::commitment::pedersen::PedersenCommitment;
+    use crate::commitment::CommitmentScheme;
     use crate::model::Rank::{Bomb, Marshall, Miner, Spy};
     use crate::protocol::MockProtocolConnection;
     use crate::state::test_tools::DEFAULT_PIECE_SETUP;
     use crypto_bigint::Uint;
-    use strum::IntoEnumIterator;
 
     #[test]
     fn add_piece() {

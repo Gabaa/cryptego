@@ -4,9 +4,9 @@ use std::iter::zip;
 pub(crate) mod pedersen;
 
 pub trait CommitmentScheme: Debug + Default {
-    type Randomness;
-    type Commitment: PartialEq;
-    type Value: From<u8>;
+    type Randomness: Clone + Debug;
+    type Commitment: PartialEq + Clone + Debug;
+    type Value: From<u8> + Clone + Debug;
     type PublicParameters: Clone;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;

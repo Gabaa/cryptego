@@ -206,11 +206,7 @@ pub enum SetupError {
 mod tests {
     use super::*;
     use crate::commitment::pedersen::PedersenCommitment;
-    use crate::commitment::CommitmentScheme;
     use crate::model::Rank::{Bomb, Marshall, Miner, Spy};
-    use crate::protocol::MockProtocolConnection;
-    use crate::state::test_tools::DEFAULT_PIECE_SETUP;
-    use crypto_bigint::Uint;
 
     #[test]
     fn add_piece() {

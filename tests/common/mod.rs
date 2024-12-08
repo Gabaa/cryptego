@@ -8,6 +8,8 @@ use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
 use stratego_p2p::protocol::ProtocolConnection;
+use stratego_p2p::state::game::GameState;
+use stratego_p2p::state::setup::{SetupError, SetupState};
 
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
@@ -22,7 +24,7 @@ pub struct MockProtocolConnection {
 }
 
 impl MockProtocolConnection {
-    pub(crate) fn new() -> MockProtocolConnection {
+    pub fn new() -> MockProtocolConnection {
         MockProtocolConnection {
             inner_state: Arc::new(Mutex::new(InnerState::new())),
         }
@@ -70,4 +72,22 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
     fn send_commitment(&self, _commitment: &U512) {}
 
     fn send_commitments(&self, _commitment: &[U512]) {}
+}
+
+pub fn default_setup_state() -> Result<SetupState<PedersenCommitment>, SetupError> {
+    let mut state = SetupState::new(true);
+
+    for x in 0..10 {
+        for y in 0..4 {
+            state.add_piece((x, y), DEFAULT_PIECE_SETUP[x + y * 10])?;
+        }
+    }
+
+    Ok(state)
+}
+
+pub fn default_game_state() -> Result<GameState<PedersenCommitment>, SetupError> {
+    let setup_state = default_setup_state()?;
+    let conn = MockProtocolConnection::new();
+    setup_state.setup(&conn)
 }

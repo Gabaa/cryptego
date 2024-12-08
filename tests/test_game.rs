@@ -1,0 +1,61 @@
+mod common;
+
+use crate::common::default_game_state;
+use stratego_p2p::model::Rank::Captain;
+use stratego_p2p::state::game::GameError;
+use stratego_p2p::state::Piece;
+
+#[test]
+fn can_move_captain() {
+    let mut state = default_game_state().unwrap();
+
+    let res = state.piece_at(&(0, 3));
+    assert!(
+        matches!(res, Some(Piece::Friendly { rank: Captain, .. }),),
+        "expected friendly captain, got {:?}",
+        res
+    );
+    assert!(state.piece_at(&(0, 4)).is_none());
+
+    assert!(state.perform_move((0, 3), (0, 4)).is_ok());
+    assert!(state.piece_at(&(0, 3)).is_none());
+    assert!(matches!(
+        state.piece_at(&(0, 4)),
+        Some(Piece::Friendly { rank: Captain, .. })
+    ));
+}
+
+#[test]
+fn cannot_move_bomb() {
+    let mut state = default_game_state().unwrap();
+
+    // Move Scout up
+    assert!(state.perform_move((1, 3), (1, 4)).is_ok());
+    // Move Sergeant up
+    assert!(state.perform_move((1, 2), (1, 3)).is_ok());
+    // Move Bomb up
+    assert!(matches!(
+        state.perform_move((1, 1), (1, 2)),
+        Err(GameError::ImmobilePieceMoved)
+    ));
+}
+
+#[test]
+fn cannot_move_enemy() {
+    let mut state = default_game_state().unwrap();
+
+    assert!(matches!(
+        state.perform_move((0, 6), (0, 5)),
+        Err(GameError::EnemyPieceMoved)
+    ));
+}
+
+#[test]
+fn cannot_move_nothing() {
+    let mut state = default_game_state().unwrap();
+
+    assert!(matches!(
+        state.perform_move((0, 4), (0, 5)),
+        Err(GameError::NoPieceAtOrigin),
+    ))
+}

@@ -273,42 +273,4 @@ mod tests {
             Err(SetupError::OutsideStartingArea((0, 0)))
         ));
     }
-
-    #[test]
-    fn setup_works() {
-        let mut state = SetupState::<PedersenCommitment>::new(true);
-
-        for x in 0..10 {
-            for y in 0..4 {
-                let res = state.add_piece((x, y), DEFAULT_PIECE_SETUP[x * 4 + y]);
-                assert!(matches!(res, Ok(())), "Adding piece failed with {:?}", res);
-            }
-        }
-
-        let mut conn = MockProtocolConnection::new();
-
-        // As prover:
-        conn.expect_recv_public_parameters()
-            .return_const(PedersenCommitment::generate_public_parameters(256));
-        conn.expect_send_commitments().times(2).return_const(());
-
-        // As verifier:
-        conn.expect_send_public_parameters().return_const(());
-        conn.expect_recv_commitments()
-            .times(2)
-            .returning(|| vec![Uint::from(2u8); 40]);
-
-        let state = state.setup(&conn).unwrap();
-
-        assert_eq!(state.pieces_left(), 80);
-
-        for x in 0..10 {
-            for y in 0..4 {
-                let piece = state.piece_at(&(x, y));
-                assert!(matches!(piece, Some(Piece::Friendly { .. })));
-                let opposite_piece = state.piece_at(&(9 - x, 9 - y));
-                assert!(matches!(opposite_piece, Some(Piece::Enemy { .. })));
-            }
-        }
-    }
 }

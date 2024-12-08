@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 use std::iter::zip;
 
-pub(crate) mod pedersen;
+pub mod pedersen;
 
 pub trait CommitmentScheme: Debug + Default {
     type Randomness: Clone + Debug;

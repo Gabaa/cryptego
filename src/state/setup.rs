@@ -282,7 +282,39 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
                 );
             });
 
-        // TODO: Verify correctness
+        // Verify correct rank commitments
+        for _ in 0..PROOF_ITERATION_COUNT {
+            let bsr = conn.recv_commitments();
+
+            let choice = [
+                VerifierChoice::RevealPermutationAndBlinding,
+                VerifierChoice::RevealInnerValues,
+            ]
+            .choose(&mut thread_rng())
+            .unwrap()
+            .clone();
+            conn.send_choice(choice);
+
+            match choice {
+                VerifierChoice::RevealPermutationAndBlinding => {
+                    let permutation = conn.recv_permutation();
+                    let opening = conn.recv_opening();
+
+                    todo!()
+                }
+                VerifierChoice::RevealInnerValues => {
+                    let opening = conn.recv_opening();
+
+                    todo!()
+                }
+            }
+        }
+
+        // Verify correct move commitments
+        for _ in 0..PROOF_ITERATION_COUNT {}
+
+        // Verify move matches rank
+        for _ in 0..PROOF_ITERATION_COUNT {}
 
         Ok(())
     }

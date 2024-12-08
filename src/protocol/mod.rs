@@ -21,7 +21,7 @@ pub trait ProtocolConnection<CS: CommitmentScheme> {
     fn send_permutation(&self, permutation: &[usize]);
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub enum VerifierChoice {
     RevealPermutationAndBlinding,
     RevealInnerValues,

@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 
-use crate::commitment::CommitmentScheme;
+use crate::commitment::AdditiveCommitmentScheme;
 use crate::model::Rank;
 use crate::state::{Piece, Position};
 
 #[derive(Default)]
-pub struct GameState<CS: CommitmentScheme> {
+pub struct GameState<CS: AdditiveCommitmentScheme> {
     pieces: HashMap<Position, Piece<CS>>,
 }
 
-impl<CS: CommitmentScheme> GameState<CS> {
+impl<CS: AdditiveCommitmentScheme> GameState<CS> {
     pub fn new(pieces: HashMap<Position, Piece<CS>>) -> Self {
         GameState { pieces }
     }

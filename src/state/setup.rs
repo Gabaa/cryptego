@@ -1,11 +1,13 @@
+use rand::seq::SliceRandom;
+use rand::thread_rng;
 use std::collections::HashMap;
-use std::iter::zip;
+use std::iter::{repeat, repeat_with, zip};
 use std::marker::PhantomData;
 use strum::Display;
 
 use crate::commitment::AdditiveCommitmentScheme;
 use crate::model::Rank;
-use crate::protocol::ProtocolConnection;
+use crate::protocol::{ProtocolConnection, VerifierChoice};
 use crate::state::game::GameState;
 use crate::state::{Commitment, KnownCommitment, Piece, Position};
 
@@ -14,6 +16,8 @@ pub struct SetupState<CS: AdditiveCommitmentScheme> {
     starting_player: bool,
     phantom_data: PhantomData<CS>,
 }
+
+pub const PROOF_ITERATION_COUNT: usize = 20;
 
 impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
     pub fn new(starting_player: bool) -> Self {
@@ -107,36 +111,72 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
         let pp = conn.recv_public_parameters();
 
         // Create commitments
-        let known_rank_commitments = ranks.map(|rank| {
-            let value = CS::Value::from(rank as isize as u8);
-            let (commitment, randomness) = CS::commit(&pp, &value);
-            KnownCommitment::<CS> {
-                value,
-                randomness,
-                commitment,
-            }
-        });
-        let known_move_commitments = ranks.map(|rank| {
-            let value = CS::Value::from(rank.can_move() as u8);
-            let (commitment, randomness) = CS::commit(&pp, &value);
-            KnownCommitment::<CS> {
-                value,
-                randomness,
-                commitment,
-            }
-        });
+        let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
+            .into_iter()
+            .map(|rank| rank as isize as u8)
+            .map(Self::create_commitment(&pp))
+            .collect();
+        let known_move_commitments: Vec<KnownCommitment<CS>> = ranks
+            .into_iter()
+            .map(|rank| rank.can_move() as u8)
+            .map(Self::create_commitment(&pp))
+            .collect();
 
         // Send commitments
-        let rank_commitments = known_rank_commitments
+        let rank_commitments: Vec<CS::Commitment> = known_rank_commitments
             .iter()
             .map(|c| c.commitment.clone())
-            .collect::<Vec<_>>();
+            .collect();
         conn.send_commitments(&rank_commitments);
-        let move_commitments = known_move_commitments
+        let move_commitments: Vec<CS::Commitment> = known_move_commitments
             .iter()
             .map(|c| c.commitment.clone())
-            .collect::<Vec<_>>();
+            .collect();
         conn.send_commitments(&move_commitments);
+
+        // Prove correct rank commitments
+        for _ in 0..PROOF_ITERATION_COUNT {
+            // Blind and shuffle commitments
+            let (blinded_shuffled_rank_commitments, blinding_terms, permutation) =
+                Self::blind_and_shuffle(&pp, &known_rank_commitments);
+            let bsr_commitments = blinded_shuffled_rank_commitments
+                .iter()
+                .map(|c| c.commitment.clone())
+                .collect::<Vec<_>>();
+
+            conn.send_commitments(&bsr_commitments);
+
+            match conn.recv_choice() {
+                VerifierChoice::RevealPermutationAndBlinding => {
+                    conn.send_permutation(&permutation);
+
+                    let values: Vec<CS::Value> =
+                        blinding_terms.iter().map(|c| c.value.clone()).collect();
+                    let randomness: Vec<CS::Randomness> = blinding_terms
+                        .iter()
+                        .map(|c| c.randomness.clone())
+                        .collect();
+                    conn.send_openings(&values, &randomness);
+                }
+                VerifierChoice::RevealInnerValues => {
+                    let values: Vec<CS::Value> = blinded_shuffled_rank_commitments
+                        .iter()
+                        .map(|c| c.value.clone())
+                        .collect();
+                    let randomness: Vec<CS::Randomness> = blinded_shuffled_rank_commitments
+                        .iter()
+                        .map(|c| c.randomness.clone())
+                        .collect();
+                    conn.send_openings(&values, &randomness);
+                }
+            }
+        }
+
+        // Prove correct move commitments
+        for _ in 0..PROOF_ITERATION_COUNT {}
+
+        // Prove move matches rank
+        for _ in 0..PROOF_ITERATION_COUNT {}
 
         // Store pieces
         zip(ranks, zip(known_rank_commitments, known_move_commitments))
@@ -152,9 +192,68 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
                 );
             });
 
-        // TODO: Prove correctness
-
         Ok(())
+    }
+
+    fn blind_and_shuffle(
+        pp: &CS::PublicParameters,
+        commitments: &[KnownCommitment<CS>],
+    ) -> (
+        Vec<KnownCommitment<CS>>,
+        Vec<KnownCommitment<CS>>,
+        [usize; 40],
+    ) {
+        let blinding_terms = Self::blinding_terms(&pp);
+        let blinded_commitments: Vec<KnownCommitment<CS>> = zip(commitments, &blinding_terms)
+            .map(|(r, z)| r.add(z, &pp))
+            .collect();
+
+        let permutation = Self::generate_permutation();
+
+        let mut shuffled_blinded_commitments: [Option<KnownCommitment<CS>>; 40] =
+            repeat_with(|| None)
+                .take(40)
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap();
+        for (i, blinded_commitment) in blinded_commitments.into_iter().enumerate() {
+            let j = permutation[i];
+            shuffled_blinded_commitments[j] = Some(blinded_commitment);
+        }
+
+        let shuffled_blinded_commitments = shuffled_blinded_commitments
+            .into_iter()
+            .map(|r| r.unwrap())
+            .collect();
+
+        (shuffled_blinded_commitments, blinding_terms, permutation)
+    }
+
+    fn create_commitment<'a>(
+        pp: &'a CS::PublicParameters,
+    ) -> impl FnMut(u8) -> KnownCommitment<CS> + 'a {
+        move |value| {
+            let value = CS::Value::from(value);
+            let (commitment, randomness) = CS::commit(&pp, &value);
+            KnownCommitment::<CS> {
+                value,
+                randomness,
+                commitment,
+            }
+        }
+    }
+
+    fn blinding_terms(pp: &CS::PublicParameters) -> Vec<KnownCommitment<CS>> {
+        repeat(0u8)
+            .take(40)
+            .map(Self::create_commitment(&pp))
+            .collect()
+    }
+
+    fn generate_permutation() -> [usize; 40] {
+        let mut permutation: [usize; 40] = (0..40).collect::<Vec<_>>().try_into().unwrap();
+        permutation.shuffle(&mut thread_rng());
+        permutation
     }
 
     fn receive_and_verify_setup(

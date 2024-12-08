@@ -1,4 +1,6 @@
 use crypto_bigint::U512;
+use rand::prelude::SliceRandom;
+use rand::thread_rng;
 use std::iter::repeat_with;
 use std::sync::{Arc, Mutex};
 use stratego_p2p::commitment::pedersen::{ParameterSet, PedersenCommitment};
@@ -7,7 +9,7 @@ use stratego_p2p::model::Rank;
 use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
-use stratego_p2p::protocol::ProtocolConnection;
+use stratego_p2p::protocol::{ProtocolConnection, VerifierChoice};
 use stratego_p2p::state::game::GameState;
 use stratego_p2p::state::setup::{SetupError, SetupState};
 
@@ -65,6 +67,28 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
             .collect()
     }
 
+    fn recv_choice(&self) -> VerifierChoice {
+        [
+            VerifierChoice::RevealPermutationAndBlinding,
+            VerifierChoice::RevealInnerValues,
+        ]
+        .choose(&mut thread_rng())
+        .unwrap()
+        .to_owned()
+    }
+
+    fn recv_opening(&self) -> (U512, U512) {
+        todo!()
+    }
+
+    fn recv_openings(&self) -> (Vec<U512>, Vec<U512>) {
+        todo!()
+    }
+
+    fn recv_permutation(&self) -> Vec<usize> {
+        todo!()
+    }
+
     fn send_public_parameters(&self, parameters: &ParameterSet) {
         self.inner_state.lock().unwrap().local_pp = Some(parameters.clone());
     }
@@ -72,6 +96,14 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
     fn send_commitment(&self, _commitment: &U512) {}
 
     fn send_commitments(&self, _commitment: &[U512]) {}
+
+    fn send_choice(&self, choice: VerifierChoice) {}
+
+    fn send_opening(&self, value: &U512, randomness: &U512) {}
+
+    fn send_openings(&self, values: &[U512], randomness: &[U512]) {}
+
+    fn send_permutation(&self, permutation: &[usize]) {}
 }
 
 pub fn default_setup_state() -> Result<SetupState<PedersenCommitment>, SetupError> {

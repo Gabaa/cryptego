@@ -32,18 +32,28 @@ pub trait CommitmentScheme: Debug + Default {
 }
 
 pub trait AdditiveCommitmentScheme: CommitmentScheme {
-    fn add(
+    fn add_values(pp: &Self::PublicParameters, v1: &Self::Value, v2: &Self::Value) -> Self::Value;
+
+    fn add_randomness(
+        pp: &Self::PublicParameters,
+        r1: &Self::Randomness,
+        r2: &Self::Randomness,
+    ) -> Self::Randomness;
+
+    fn add_commitments(
         pp: &Self::PublicParameters,
         c: &Self::Commitment,
         d: &Self::Commitment,
     ) -> Self::Commitment;
 
-    fn add_all(
+    fn add_all_commitments(
         pp: &Self::PublicParameters,
         cs: &[Self::Commitment],
         ds: &[Self::Commitment],
     ) -> Vec<Self::Commitment> {
         assert_eq!(cs.len(), ds.len());
-        zip(cs, ds).map(|(c, d)| Self::add(pp, c, d)).collect()
+        zip(cs, ds)
+            .map(|(c, d)| Self::add_commitments(pp, c, d))
+            .collect()
     }
 }

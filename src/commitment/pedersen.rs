@@ -108,8 +108,16 @@ impl PedersenCommitment {
 }
 
 impl AdditiveCommitmentScheme for PedersenCommitment {
-    fn add(pp: &ParameterSet, c: &U512, d: &U512) -> U512 {
-        c.add_mod(d, pp.p())
+    fn add_values(pp: &ParameterSet, v1: &U512, v2: &U512) -> U512 {
+        v1.add_mod(v2, pp.q())
+    }
+
+    fn add_randomness(pp: &ParameterSet, r1: &U512, r2: &U512) -> U512 {
+        r1.add_mod(r2, pp.q())
+    }
+
+    fn add_commitments(pp: &ParameterSet, c: &U512, d: &U512) -> U512 {
+        c.mul_wide(d).0 % NonZero::from_uint(pp.p)
     }
 }
 

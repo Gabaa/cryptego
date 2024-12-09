@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use strum::{Display, EnumIter};
 
-#[derive(PartialEq, PartialOrd, EnumIter, Clone, Copy, Debug, Display)]
+#[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
 pub enum Rank {
     Flag = 0,
     Bomb = 1,

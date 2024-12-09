@@ -3,7 +3,7 @@ use rand::thread_rng;
 use std::collections::HashMap;
 use std::iter::{repeat, repeat_with, zip};
 use std::marker::PhantomData;
-use strum::Display;
+use strum::{Display, IntoEnumIterator};
 
 use crate::commitment::AdditiveCommitmentScheme;
 use crate::model::Rank;
@@ -46,7 +46,7 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
             .filter(|&&r| r == rank)
             .count();
         if count >= rank.placement_limit().into() {
-            return Err(SetupError::TooManyWithRank(rank));
+            return Err(SetupError::TooManyFriendlyWithRank(rank));
         }
 
         self.pieces[index] = Some(rank);
@@ -269,19 +269,6 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
         let rank_commitments = conn.recv_commitments();
         let move_commitments = conn.recv_commitments();
 
-        // Store pieces
-        zip(rank_commitments, move_commitments)
-            .enumerate()
-            .for_each(|(i, (rank_com, move_com))| {
-                pieces.insert(
-                    self.index_to_position(i, !self.starting_player),
-                    Piece::Enemy {
-                        move_com: Commitment::Closed(move_com),
-                        rank_com: Commitment::Closed(rank_com),
-                    },
-                );
-            });
-
         // Verify correct rank commitments
         for _ in 0..PROOF_ITERATION_COUNT {
             let bsr = conn.recv_commitments();
@@ -298,14 +285,48 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
             match choice {
                 VerifierChoice::RevealPermutationAndBlinding => {
                     let permutation = conn.recv_permutation();
-                    let opening = conn.recv_opening();
+                    // TODO: check that it is a valid permutation
 
-                    todo!()
+                    // Assume that all the values are zero
+                    // TODO: don't send values, just randomness
+                    let (_, zero_randomness) = conn.recv_openings();
+
+                    // Test that applying permutation and adding zero commitments yields blinded and
+                    // shuffled commitments.
+                    let mut blinded = Vec::with_capacity(40);
+                    for i in 0..40 {
+                        let zero_commitment = CS::commit_with_randomness(
+                            &pp,
+                            &CS::Value::from(0),
+                            zero_randomness.get(i).unwrap(),
+                        );
+                        let rank_commitment = rank_commitments.get(i).unwrap();
+
+                        blinded.push(CS::add_commitments(&pp, &zero_commitment, rank_commitment));
+                    }
+                    let reconstructed = Self::permute(&blinded, &permutation);
+
+                    assert_eq!(bsr, reconstructed);
                 }
                 VerifierChoice::RevealInnerValues => {
-                    let opening = conn.recv_opening();
+                    let (values, randomness) = conn.recv_openings();
 
-                    todo!()
+                    let mut rank_counter: HashMap<Rank, u8> = HashMap::new();
+                    for (v, (r, c)) in zip(&values, zip(&randomness, &bsr)) {
+                        if !CS::open(&pp, v, r, c) {
+                            return Err(SetupError::InvalidCommitment);
+                        }
+                        let r = Self::value_to_rank(v)
+                            .ok_or(SetupError::CommitmentContainsInvalidRank)?;
+
+                        *rank_counter.entry(r).or_insert(0) += 1;
+                    }
+
+                    for (rank, count) in rank_counter {
+                        if count != rank.placement_limit() {
+                            return Err(SetupError::TooManyEnemyWithRank(rank));
+                        }
+                    }
                 }
             }
         }
@@ -316,21 +337,63 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
         // Verify move matches rank
         for _ in 0..PROOF_ITERATION_COUNT {}
 
+        // Store pieces
+        zip(rank_commitments, move_commitments)
+            .enumerate()
+            .for_each(|(i, (rank_com, move_com))| {
+                pieces.insert(
+                    self.index_to_position(i, !self.starting_player),
+                    Piece::Enemy {
+                        move_com: Commitment::Closed(move_com),
+                        rank_com: Commitment::Closed(rank_com),
+                    },
+                );
+            });
+
         Ok(())
     }
 
     fn ready_for_setup(&self) -> bool {
         self.pieces.iter().all(|rank| rank.is_some())
     }
+
+    /// `permutation` vec holds index of new position
+    fn permute<T: Clone>(values: &[T], permutation: &[usize]) -> Vec<T> {
+        debug_assert_eq!(values.len(), permutation.len());
+
+        let mut reverse_permutation = vec![0; permutation.len()];
+        for i in 0..permutation.len() {
+            reverse_permutation[permutation[i]] = i;
+        }
+
+        let mut permuted = Vec::with_capacity(values.len());
+        for i in 0..values.len() {
+            permuted.push(values[reverse_permutation[i]].clone());
+        }
+
+        permuted
+    }
+
+    fn value_to_rank(value: &CS::Value) -> Option<Rank> {
+        for rank in Rank::iter() {
+            if *value == CS::Value::from(rank as u8) {
+                return Some(rank);
+            }
+        }
+        None
+    }
 }
 
 #[derive(Debug, Display)]
 pub enum SetupError {
-    TooManyWithRank(Rank),
+    TooManyFriendlyWithRank(Rank),
+    TooManyEnemyWithRank(Rank),
     OutsideStartingArea(Position),
     NotAllPiecesHaveBeenPlaced,
     CommitmentSchemeParametersInvalid,
     MultiplePiecesInSamePosition(Position),
+    InvalidCommitment,
+    CommitmentContainsInvalidRank,
 }
 
 #[cfg(test)]
@@ -372,7 +435,7 @@ mod tests {
 
         assert!(matches!(
             state.add_piece((3, 3), Marshall),
-            Err(SetupError::TooManyWithRank(Marshall))
+            Err(SetupError::TooManyFriendlyWithRank(Marshall))
         ));
     }
 

@@ -1,21 +1,11 @@
 mod common;
 
-use crate::common::{MockProtocolConnection, DEFAULT_PIECE_SETUP};
-use stratego_p2p::commitment::pedersen::PedersenCommitment;
-use stratego_p2p::state::setup::SetupState;
+use crate::common::{default_setup_state, MockProtocolConnection};
 use stratego_p2p::state::Piece;
 
 #[test]
 fn setup_works() {
-    let mut state = SetupState::<PedersenCommitment>::new(true);
-
-    for x in 0..10 {
-        for y in 0..4 {
-            let res = state.add_piece((x, y), DEFAULT_PIECE_SETUP[x * 4 + y]);
-            assert!(matches!(res, Ok(())), "Adding piece failed with {:?}", res);
-        }
-    }
-
+    let state = default_setup_state(true).unwrap();
     let conn = MockProtocolConnection::new();
 
     let state = state.setup(&conn).unwrap();

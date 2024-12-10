@@ -1,13 +1,15 @@
 mod common;
 
-use crate::common::default_game_state;
+use crate::common::{default_setup_state, MockProtocolConnection};
+use stratego_p2p::commitment::pedersen::PedersenCommitment;
 use stratego_p2p::model::Rank::Captain;
-use stratego_p2p::state::game::GameError;
+use stratego_p2p::state::game::{GameError, GameState};
+use stratego_p2p::state::setup::SetupError;
 use stratego_p2p::state::Piece;
 
 #[test]
 fn can_move_captain() {
-    let mut state = default_game_state().unwrap();
+    let mut state = default_game_state(true).unwrap();
 
     let res = state.piece_at(&(0, 3));
     assert!(
@@ -27,7 +29,7 @@ fn can_move_captain() {
 
 #[test]
 fn cannot_move_bomb() {
-    let mut state = default_game_state().unwrap();
+    let mut state = default_game_state(true).unwrap();
 
     // Move Scout up
     assert!(state.perform_move((1, 3), (1, 4)).is_ok());
@@ -42,7 +44,7 @@ fn cannot_move_bomb() {
 
 #[test]
 fn cannot_move_enemy() {
-    let mut state = default_game_state().unwrap();
+    let mut state = default_game_state(true).unwrap();
 
     assert!(matches!(
         state.perform_move((0, 6), (0, 5)),
@@ -52,10 +54,16 @@ fn cannot_move_enemy() {
 
 #[test]
 fn cannot_move_nothing() {
-    let mut state = default_game_state().unwrap();
+    let mut state = default_game_state(true).unwrap();
 
     assert!(matches!(
         state.perform_move((0, 4), (0, 5)),
         Err(GameError::NoPieceAtOrigin),
     ))
+}
+
+fn default_game_state(starting_player: bool) -> Result<GameState<PedersenCommitment>, SetupError> {
+    let setup_state = default_setup_state(starting_player)?;
+    let conn = MockProtocolConnection::new();
+    setup_state.setup(&conn)
 }

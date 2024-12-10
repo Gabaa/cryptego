@@ -1,43 +1,24 @@
 mod common;
 
-use crate::common::DEFAULT_PIECE_SETUP;
+use crate::common::default_setup_state;
 use std::iter::{repeat_with, zip};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
 use stratego_p2p::commitment::AdditiveCommitmentScheme;
 use stratego_p2p::protocol::{ProtocolConnection, VerifierChoice};
-use stratego_p2p::state::setup::SetupState;
 
 #[test]
 fn setup_works() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 = std::thread::spawn(move || {
-        let mut state = SetupState::<PedersenCommitment>::new(true);
-
-        for x in 0..10 {
-            for y in 0..4 {
-                state
-                    .add_piece((x, y), DEFAULT_PIECE_SETUP[x * 4 + y])
-                    .expect("Could not add piece");
-            }
-        }
-
+        let state = default_setup_state(true).unwrap();
         assert!(state.setup(&conn1).is_ok());
     });
 
     let handle2 = std::thread::spawn(move || {
-        let mut state = SetupState::<PedersenCommitment>::new(false);
-
-        for x in 0..10 {
-            for y in 0..4 {
-                state
-                    .add_piece((9 - x, 9 - y), DEFAULT_PIECE_SETUP[x * 4 + y])
-                    .expect("Could not add piece");
-            }
-        }
-
+        let state = default_setup_state(false).unwrap();
         assert!(state.setup(&conn2).is_ok());
     });
 
@@ -125,15 +106,15 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
             .unwrap()
     }
 
-    fn recv_commitment(&self) -> CS::Commitment {
-        self.rx_cm
-            .recv_timeout(Duration::from_millis(5000))
-            .unwrap()
-    }
-
     fn recv_commitments(&self) -> Vec<CS::Commitment> {
         eprintln!("{} receiving commitments", self.name);
-        repeat_with(|| self.recv_commitment()).take(40).collect()
+        repeat_with(|| {
+            self.rx_cm
+                .recv_timeout(Duration::from_millis(5000))
+                .unwrap()
+        })
+        .take(40)
+        .collect()
     }
 
     fn recv_choice(&self) -> VerifierChoice {
@@ -143,15 +124,15 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
             .unwrap()
     }
 
-    fn recv_opening(&self) -> (CS::Value, CS::Randomness) {
-        self.rx_open
-            .recv_timeout(Duration::from_millis(5000))
-            .unwrap()
-    }
-
     fn recv_openings(&self) -> (Vec<CS::Value>, Vec<CS::Randomness>) {
         eprintln!("{} receiving openings", self.name);
-        repeat_with(|| self.recv_opening()).take(40).collect()
+        repeat_with(|| {
+            self.rx_open
+                .recv_timeout(Duration::from_millis(5000))
+                .unwrap()
+        })
+        .take(40)
+        .collect()
     }
 
     fn recv_permutation(&self) -> Vec<usize> {
@@ -166,14 +147,10 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         self.tx_pp.send(parameters.clone()).unwrap();
     }
 
-    fn send_commitment(&self, commitment: &CS::Commitment) {
-        self.tx_cm.send(commitment.clone()).unwrap();
-    }
-
     fn send_commitments(&self, commitments: &[CS::Commitment]) {
         eprintln!("{} sending commitments", self.name);
         for cm in commitments {
-            self.send_commitment(cm)
+            self.tx_cm.send(cm.clone()).unwrap();
         }
     }
 
@@ -182,16 +159,12 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         self.tx_choice.send(choice).unwrap();
     }
 
-    fn send_opening(&self, value: &CS::Value, randomness: &CS::Randomness) {
-        self.tx_open
-            .send((value.clone(), randomness.clone()))
-            .unwrap();
-    }
-
     fn send_openings(&self, values: &[CS::Value], randomness: &[CS::Randomness]) {
         eprintln!("{} sending openings", self.name);
         for (value, randomness) in zip(values, randomness) {
-            self.send_opening(value, randomness)
+            self.tx_open
+                .send((value.clone(), randomness.clone()))
+                .unwrap();
         }
     }
 

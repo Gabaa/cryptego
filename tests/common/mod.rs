@@ -10,7 +10,6 @@ use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
 use stratego_p2p::protocol::{ProtocolConnection, VerifierChoice};
-use stratego_p2p::state::game::GameState;
 use stratego_p2p::state::setup::{SetupError, SetupState};
 
 #[rustfmt::skip]
@@ -54,10 +53,6 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         pp
     }
 
-    fn recv_commitment(&self) -> U512 {
-        todo!()
-    }
-
     fn recv_commitments(&self) -> Vec<U512> {
         let guard = self.inner_state.lock().unwrap();
         let pp = guard.local_pp.as_ref().unwrap();
@@ -77,49 +72,44 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         .to_owned()
     }
 
-    fn recv_opening(&self) -> (U512, U512) {
-        todo!()
-    }
-
     fn recv_openings(&self) -> (Vec<U512>, Vec<U512>) {
-        todo!()
+        repeat_with(|| (U512::from_u8(2), U512::from_u8(2)))
+            .take(40)
+            .collect()
     }
 
     fn recv_permutation(&self) -> Vec<usize> {
-        todo!()
+        (0..40).collect()
     }
 
     fn send_public_parameters(&self, parameters: &ParameterSet) {
         self.inner_state.lock().unwrap().local_pp = Some(parameters.clone());
     }
 
-    fn send_commitment(&self, _commitment: &U512) {}
-
     fn send_commitments(&self, _commitment: &[U512]) {}
 
-    fn send_choice(&self, choice: VerifierChoice) {}
+    fn send_choice(&self, _choice: VerifierChoice) {}
 
-    fn send_opening(&self, value: &U512, randomness: &U512) {}
+    fn send_openings(&self, _values: &[U512], _randomness: &[U512]) {}
 
-    fn send_openings(&self, values: &[U512], randomness: &[U512]) {}
-
-    fn send_permutation(&self, permutation: &[usize]) {}
+    fn send_permutation(&self, _permutation: &[usize]) {}
 }
 
-pub fn default_setup_state() -> Result<SetupState<PedersenCommitment>, SetupError> {
-    let mut state = SetupState::new(true);
+pub fn default_setup_state(
+    starting_player: bool,
+) -> Result<SetupState<PedersenCommitment>, SetupError> {
+    let mut state = SetupState::new(starting_player);
 
     for x in 0..10 {
         for y in 0..4 {
-            state.add_piece((x, y), DEFAULT_PIECE_SETUP[x + y * 10])?;
+            let position = if starting_player {
+                (x, y)
+            } else {
+                (9 - x, 9 - y)
+            };
+            state.add_piece(position, DEFAULT_PIECE_SETUP[x + y * 10])?;
         }
     }
 
     Ok(state)
-}
-
-pub fn default_game_state() -> Result<GameState<PedersenCommitment>, SetupError> {
-    let setup_state = default_setup_state()?;
-    let conn = MockProtocolConnection::new();
-    setup_state.setup(&conn)
 }

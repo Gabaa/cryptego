@@ -306,7 +306,9 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
                     }
                     let reconstructed = Self::permute(&blinded, &permutation);
 
-                    assert_eq!(bsr, reconstructed);
+                    if bsr != reconstructed {
+                        return Err(SetupError::InvalidPermutationAndBlinding);
+                    }
                 }
                 VerifierChoice::RevealInnerValues => {
                     let (values, randomness) = conn.recv_openings();
@@ -392,6 +394,7 @@ pub enum SetupError {
     NotAllPiecesHaveBeenPlaced,
     CommitmentSchemeParametersInvalid,
     MultiplePiecesInSamePosition(Position),
+    InvalidPermutationAndBlinding,
     InvalidCommitment,
     CommitmentContainsInvalidRank,
 }

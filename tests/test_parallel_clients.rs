@@ -22,8 +22,44 @@ fn setup_works() {
         assert!(state.setup(&conn2).is_ok());
     });
 
-    handle1.join().unwrap();
-    handle2.join().unwrap();
+    assert!(handle1.join().is_ok());
+    assert!(handle2.join().is_ok());
+}
+
+#[test]
+fn two_starting_players_fail() {
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+
+    let handle1 = std::thread::spawn(move || {
+        let state = default_setup_state(true).unwrap();
+        assert!(state.setup(&conn1).is_ok());
+    });
+
+    let handle2 = std::thread::spawn(move || {
+        let state = default_setup_state(true).unwrap();
+        assert!(state.setup(&conn2).is_ok());
+    });
+
+    assert!(handle1.join().is_err());
+    assert!(handle2.join().is_err());
+}
+
+#[test]
+fn two_non_starting_players_fail() {
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+
+    let handle1 = std::thread::spawn(move || {
+        let state = default_setup_state(false).unwrap();
+        assert!(state.setup(&conn1).is_ok());
+    });
+
+    let handle2 = std::thread::spawn(move || {
+        let state = default_setup_state(false).unwrap();
+        assert!(state.setup(&conn2).is_ok());
+    });
+
+    assert!(handle1.join().is_err());
+    assert!(handle2.join().is_err());
 }
 
 struct LocalProtocolConnection<CS: AdditiveCommitmentScheme> {

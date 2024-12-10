@@ -316,7 +316,7 @@ impl<CS: AdditiveCommitmentScheme> SetupState<CS> {
                     let mut rank_counter: HashMap<Rank, u8> = HashMap::new();
                     for (v, (r, c)) in zip(&values, zip(&randomness, &bsr)) {
                         if !CS::open(&pp, v, r, c) {
-                            return Err(SetupError::InvalidCommitment);
+                            return Err(SetupError::OpenFailed);
                         }
                         let r = Self::value_to_rank(v)
                             .ok_or(SetupError::CommitmentContainsInvalidRank)?;
@@ -395,7 +395,7 @@ pub enum SetupError {
     CommitmentSchemeParametersInvalid,
     MultiplePiecesInSamePosition(Position),
     InvalidPermutationAndBlinding,
-    InvalidCommitment,
+    OpenFailed,
     CommitmentContainsInvalidRank,
 }
 

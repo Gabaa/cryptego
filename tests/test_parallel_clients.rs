@@ -1,25 +1,24 @@
 mod common;
 
-use crate::common::default_setup_state;
+use crate::common::DEFAULT_PIECE_SETUP;
 use std::iter::{repeat_with, zip};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
 use stratego_p2p::commitment::AdditiveCommitmentScheme;
 use stratego_p2p::conn::{ProtocolConnection, VerifierChoice};
+use stratego_p2p::protocol::setup::setup;
 
 #[test]
 fn setup_works() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 = std::thread::spawn(move || {
-        let state = default_setup_state(true).unwrap();
-        assert!(state.setup(&conn1).is_ok());
+        assert!(setup(&conn1, true, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     let handle2 = std::thread::spawn(move || {
-        let state = default_setup_state(false).unwrap();
-        assert!(state.setup(&conn2).is_ok());
+        assert!(setup(&conn2, false, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     assert!(handle1.join().is_ok());
@@ -31,13 +30,11 @@ fn two_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 = std::thread::spawn(move || {
-        let state = default_setup_state(true).unwrap();
-        assert!(state.setup(&conn1).is_ok());
+        assert!(setup(&conn1, true, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     let handle2 = std::thread::spawn(move || {
-        let state = default_setup_state(true).unwrap();
-        assert!(state.setup(&conn2).is_ok());
+        assert!(setup(&conn2, true, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     assert!(handle1.join().is_err());
@@ -49,13 +46,11 @@ fn two_non_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 = std::thread::spawn(move || {
-        let state = default_setup_state(false).unwrap();
-        assert!(state.setup(&conn1).is_ok());
+        assert!(setup(&conn1, false, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     let handle2 = std::thread::spawn(move || {
-        let state = default_setup_state(false).unwrap();
-        assert!(state.setup(&conn2).is_ok());
+        assert!(setup(&conn2, false, &DEFAULT_PIECE_SETUP).is_ok());
     });
 
     assert!(handle1.join().is_err());

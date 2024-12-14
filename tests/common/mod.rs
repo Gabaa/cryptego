@@ -10,7 +10,6 @@ use stratego_p2p::model::Rank;
 use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
-use stratego_p2p::protocol::setup::{SetupError, SetupState};
 
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
@@ -122,23 +121,4 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
     fn send_openings(&self, _values: &[U512], _randomness: &[U512]) {}
 
     fn send_permutation(&self, _permutation: &[usize]) {}
-}
-
-pub fn default_setup_state(
-    starting_player: bool,
-) -> Result<SetupState<PedersenCommitment>, SetupError> {
-    let mut state = SetupState::new(starting_player);
-
-    for x in 0..10 {
-        for y in 0..4 {
-            let position = if starting_player {
-                (x, y)
-            } else {
-                (9 - x, 9 - y)
-            };
-            state.add_piece(position, DEFAULT_PIECE_SETUP[x + y * 10])?;
-        }
-    }
-
-    Ok(state)
 }

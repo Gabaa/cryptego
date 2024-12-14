@@ -6,8 +6,8 @@ use std::marker::PhantomData;
 use strum::{Display, IntoEnumIterator};
 
 use crate::commitment::AdditiveCommitmentScheme;
+use crate::conn::{ProtocolConnection, VerifierChoice};
 use crate::model::Rank;
-use crate::protocol::{ProtocolConnection, VerifierChoice};
 use crate::state::game::GameState;
 use crate::state::{Commitment, KnownCommitment, Piece, Position};
 

@@ -6,7 +6,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
 use stratego_p2p::commitment::AdditiveCommitmentScheme;
-use stratego_p2p::protocol::{ProtocolConnection, VerifierChoice};
+use stratego_p2p::conn::{ProtocolConnection, VerifierChoice};
 
 #[test]
 fn setup_works() {

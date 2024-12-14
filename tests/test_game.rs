@@ -3,9 +3,9 @@ mod common;
 use crate::common::{default_setup_state, MockProtocolConnection};
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
 use stratego_p2p::model::Rank::Captain;
-use stratego_p2p::state::game::{GameError, GameState};
-use stratego_p2p::state::setup::SetupError;
-use stratego_p2p::state::Piece;
+use stratego_p2p::protocol::game::{GameError, GameState};
+use stratego_p2p::protocol::setup::SetupError;
+use stratego_p2p::protocol::Piece;
 
 #[test]
 fn can_move_captain() {

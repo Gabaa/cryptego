@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::commitment::AdditiveCommitmentScheme;
 use crate::model::Rank;
-use crate::state::{Piece, Position};
+use crate::protocol::{Piece, Position};
 
 #[derive(Default)]
 pub struct GameState<CS: AdditiveCommitmentScheme> {

@@ -10,7 +10,7 @@ use stratego_p2p::model::Rank;
 use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
-use stratego_p2p::state::setup::{SetupError, SetupState};
+use stratego_p2p::protocol::setup::{SetupError, SetupState};
 
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [

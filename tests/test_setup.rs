@@ -1,7 +1,7 @@
 mod common;
 
 use crate::common::{default_setup_state, MockProtocolConnection};
-use stratego_p2p::state::Piece;
+use stratego_p2p::protocol::Piece;
 
 #[test]
 fn setup_works() {

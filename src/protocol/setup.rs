@@ -8,8 +8,11 @@ use strum::{Display, IntoEnumIterator};
 use crate::commitment::AdditiveCommitmentScheme;
 use crate::conn::{ProtocolConnection, VerifierChoice};
 use crate::model::Rank;
-use crate::state::game::GameState;
-use crate::state::{Commitment, KnownCommitment, Piece, Position};
+use crate::protocol::game::GameState;
+use crate::protocol::{Commitment, KnownCommitment, Piece, Position};
+
+// TODO: Get rid of state in the library. Replace with algorithms that return structs. Applications
+//  should store the state themselves.
 
 pub struct SetupState<CS: AdditiveCommitmentScheme> {
     pieces: [Option<Rank>; 40],

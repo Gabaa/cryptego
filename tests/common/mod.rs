@@ -2,7 +2,8 @@ use crypto_bigint::U512;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
 use std::iter::zip;
-use std::sync::{Arc, Mutex};
+use std::rc::Rc;
+use std::sync::Mutex;
 use stratego_p2p::commitment::pedersen::{ParameterSet, PedersenCommitment};
 use stratego_p2p::commitment::CommitmentScheme;
 use stratego_p2p::conn::{ProtocolConnection, VerifierChoice};
@@ -20,13 +21,13 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
 ];
 
 pub struct MockProtocolConnection {
-    inner_state: Arc<Mutex<InnerState>>,
+    inner_state: Rc<Mutex<InnerState>>,
 }
 
 impl MockProtocolConnection {
     pub fn new() -> MockProtocolConnection {
         MockProtocolConnection {
-            inner_state: Arc::new(Mutex::new(InnerState::new())),
+            inner_state: Rc::new(Mutex::new(InnerState::new())),
         }
     }
 

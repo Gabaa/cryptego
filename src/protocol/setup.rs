@@ -61,12 +61,12 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
 
     // Create commitments
     let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
-        .into_iter()
+        .iter()
         .map(|&rank| rank as isize as u8)
         .map(create_commitment(&pp))
         .collect();
     let known_move_commitments: Vec<KnownCommitment<CS>> = ranks
-        .into_iter()
+        .iter()
         .map(|rank| rank.can_move() as u8)
         .map(create_commitment(&pp))
         .collect();
@@ -149,7 +149,7 @@ fn blind_and_shuffle<CS: AdditiveCommitmentScheme>(
 ) {
     let blinding_terms = blinding_terms(pp);
     let blinded_commitments: Vec<KnownCommitment<CS>> = zip(commitments, &blinding_terms)
-        .map(|(r, z)| r.add(z, &pp))
+        .map(|(r, z)| r.add(z, pp))
         .collect();
 
     let permutation = generate_permutation();
@@ -177,7 +177,7 @@ fn create_commitment<'a, CS: AdditiveCommitmentScheme>(
 ) -> impl FnMut(u8) -> KnownCommitment<CS> + 'a {
     move |value| {
         let value = CS::Value::from(value);
-        let (commitment, randomness) = CS::commit(&pp, &value);
+        let (commitment, randomness) = CS::commit(pp, &value);
         KnownCommitment::<CS> {
             value,
             randomness,
@@ -213,13 +213,12 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     for _ in 0..PROOF_ITERATION_COUNT {
         let bsr = conn.recv_commitments();
 
-        let choice = [
+        let choice = *[
             VerifierChoice::RevealPermutationAndBlinding,
             VerifierChoice::RevealInnerValues,
         ]
         .choose(&mut thread_rng())
-        .unwrap()
-        .clone();
+        .unwrap();
         conn.send_choice(choice);
 
         match choice {
@@ -306,12 +305,7 @@ fn permute<T: Clone>(values: &[T], permutation: &[usize]) -> Vec<T> {
 }
 
 fn value_to_rank<CS: AdditiveCommitmentScheme>(value: &CS::Value) -> Option<Rank> {
-    for rank in Rank::iter() {
-        if *value == CS::Value::from(rank as u8) {
-            return Some(rank);
-        }
-    }
-    None
+    Rank::iter().find(|&rank| *value == CS::Value::from(rank as u8))
 }
 // fn add_piece(&mut self, position: Position, rank: Rank) -> Result<(), SetupError> {
 //     if !self.inside_area(position) {

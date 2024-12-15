@@ -201,8 +201,6 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
 
     fn send_permutation(&self, permutation: &[usize]) {
         eprintln!("{} sending permutation", self.name);
-        self.tx_perm
-            .send(permutation.iter().copied().collect())
-            .unwrap()
+        self.tx_perm.send(permutation.to_vec()).unwrap()
     }
 }

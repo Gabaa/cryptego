@@ -22,46 +22,50 @@ correct. Afterward, the roles are flipped.
 
 `P` is the proving player and `V` is the verifying player.
 
-First, `P` must show that they have committed to the correct ranks. This is done over `n` rounds of the following,
-where `n` is a security parameter to which the parties have agreed.
+First, `P` must show that they have committed to the correct ranks. This is done by performing the proof described in
+the [Proof of Knowledge](#proof-of-knowledge) section for the list of rank commitments.
 
-1. `P` chooses a random permutation `p`. For each rank commitment `c_a = C(a, r)`, `P` computes `c_a' = c_a * C(0, r')`.
-   `P` permutes the order of the blinded rank commitments using `p`, and sends the new list to `V`.
-2. `V` chooses whether to make `P` reveal (1) the permutation and blinding factors or (2) the values inside the new
-   rank commitments.
-3. If `P` must reveal the permutation and blinding factors, `P` sends `p` and the list of blinding factors `r'` to `V`.
-   `V` checks that applying the permutation and blinding factors to the original rank commitments yields the new rank
-   commitments.
-4. If `P` must reveal the values inside the new rank commitments, `P` sends the list of added randomness values `r + r'`
-   and the list of ranks `a` to `V`. `V` checks that `C(a, r + r') = c_a'`.
+Then, `P` must show that they have committed to the correct movement values (0 or 1). This is done by performing the
+proof described in the [Proof of Knowledge](#proof-of-knowledge) section for the list of movement commitments.
 
-Then, `P` must show that they have committed to the correct movement values (0 or 1). This is done over `n` rounds of
-the following.
+Finally, `P` must show that the movement commitments match the rank commitments. This is done by homomorphically
+multiplying the rank commitments with the movement commitments, and then performing the proof described in
+the [Proof of Knowledge](#proof-of-knowledge) section for the resulting list of commitments.
 
-1. `P` chooses a random permutation `p`. For each rank commitment `c_m = C(CanMove(a), r)`, `P` computes
-   `c_m' = c_m * C(0, r')`. `P` permutes the order of the blinded movement commitments using `p`, and sends the new list
-   to `V`.
-2. `V` chooses whether to make `P` reveal (1) the permutation and blinding factors or (2) the values inside the new
-   movement commitments.
-3. If `P` must reveal the permutation and blinding factors, `P` sends `p` and the list of blinding factors `r'` to `V`.
-   `V` checks that applying the permutation and blinding factors to the original movement commitments yields the new
-   movement commitments.
-4. If `P` must reveal the values inside the new movement commitments, `P` sends the list of added randomness values
-   `r + r'` and the list of ranks `a` to `V`. `V` checks that `C(CanMove(a), r + r') = c_a'`.
+#### Proof of Knowledge
 
-Finally, `P` must show that the movement commitments match the rank commitments. This is done over `n` rounds of the
-following.
+The proof is used multiple times during setup. It proves that `P` has committed to the correct set of values, but does
+not reveal which pieces correspond to which commitments.
 
-1. `P` chooses a random permutation `p`. For each rank commitment `c_a = C(a, r)` and movement commitment
-   `c_m = C(CanMove(a), r')`, `P` computes `c = c_a * c_m * C(0, r'')`. `P` permutes the order of the commitments using
-   `p`, and sends the list to `V`.
-2. `V` chooses whether to make `P` reveal (1) the permutation and blinding factors or (2) the values inside the
-   commitments.
-3. If `P` must reveal the permutation and blinding factors, `P` sends `p` and the list of blinding factors `r''` to `V`.
-   `V` checks that applying the permutation and blinding factors to the product of the rank and movement commitments
-   yields the commitments `c`.
-4. If `P` must reveal the values inside the new commitments, `P` sends the list of added randomness values
-   `r + r' + r''` and the list of ranks `a` to `V`. `V` checks that `C(a + CanMove(a), r + r' + r'') = c`.
+Preconditions:
+
+- `P` and `V` agree on a security parameter $n$.
+- `P` knows a list of values $A$. `V` knows the values, but not the order of those values.
+- `P` knows a list of random values $R$.
+- `P` and `V` both know a list of commitments $C$ where $C[i] = E(A[i], R[i])$.
+
+```mermaid
+sequenceDiagram
+    participant P as Prover
+    participant V as Verifier
+    loop n times
+        note over P: Choose a random permutation *p* of m values.
+        note over P: Make a list R' with length m:<br>R'[i] = uniform random value in [0, q - 1].
+        note over P: Make a list C' with length m:<br>C'[p[i]] = C[i] * E(0, R'[i])
+        P ->> V: C'
+        note over V: Choose a random bit e.
+        V ->> P: e
+        alt e = 0
+            P ->> V: p, R'
+            note over V: Verify that C'[p[i]] = C[i] * E(0, R'[i])
+        else e = 1
+            note over P: Make a list A' with length m:<br>A'[p[i]] = A[i]
+            note over P: Make a list R'' with length m:<br>R''[p[i]] = R[i] + R'[i]
+            P ->> V: A', R''
+            note over V: Verify that C'[j] = E(A'[j], R''[j])
+        end
+    end
+```
 
 ### Play phase
 

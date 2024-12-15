@@ -23,16 +23,19 @@ correct. Afterward, the roles are flipped.
 `P` is the proving player and `V` is the verifying player.
 
 First, `P` must show that they have committed to the correct ranks. This is done by performing the proof described in
-the [Proof of Knowledge](#proof-of-knowledge) section for the list of rank commitments.
+the [Proof of Shuffled Commitment Values](#proof-of-shuffled-commitment-values) section for the list of rank
+commitments.
 
 Then, `P` must show that they have committed to the correct movement values (0 or 1). This is done by performing the
-proof described in the [Proof of Knowledge](#proof-of-knowledge) section for the list of movement commitments.
+proof described in the [Proof of Shuffled Commitment Values](#proof-of-shuffled-commitment-values) section for the list
+of movement commitments.
 
 Finally, `P` must show that the movement commitments match the rank commitments. This is done by homomorphically
 multiplying the rank commitments with the movement commitments, and then performing the proof described in
-the [Proof of Knowledge](#proof-of-knowledge) section for the resulting list of commitments.
+the [Proof of Shuffled Commitment Values](#proof-of-shuffled-commitment-values) section for the resulting list of
+commitments.
 
-#### Proof of Knowledge
+#### Proof of Shuffled Commitment Values
 
 The proof is used multiple times during setup. It proves that `P` has committed to the correct set of values, but does
 not reveal which pieces correspond to which commitments.

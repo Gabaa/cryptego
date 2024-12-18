@@ -23,7 +23,7 @@ impl Rank {
         *self != Self::Flag && *self != Self::Bomb
     }
 
-    pub fn placement_limit(&self) -> u8 {
+    pub fn placement_limit(&self) -> usize {
         match self {
             Rank::Flag => 1,
             Rank::Bomb => 6,
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn test_total_forty_pieces() {
-        let piece_sum: u8 = Rank::iter().map(|r| r.placement_limit()).sum();
+        let piece_sum: usize = Rank::iter().map(|r| r.placement_limit()).sum();
         assert_eq!(piece_sum, 40);
     }
 }

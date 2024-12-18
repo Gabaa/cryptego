@@ -1,4 +1,5 @@
 use std::fmt::Debug;
+use std::hash::Hash;
 use std::iter::zip;
 
 pub mod pedersen;
@@ -6,7 +7,7 @@ pub mod pedersen;
 pub trait CommitmentScheme: Debug + Default {
     type Randomness: Clone + Debug;
     type Commitment: PartialEq + Clone + Debug;
-    type Value: From<u8> + Clone + PartialEq + Debug;
+    type Value: From<u8> + Clone + PartialEq + Eq + Hash + Debug;
     type PublicParameters: Clone;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;

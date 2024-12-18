@@ -1,4 +1,5 @@
 use crate::commitment::CommitmentScheme;
+use crate::protocol::poscv::VerifierChoice;
 #[cfg(test)]
 use mockall::automock;
 
@@ -9,16 +10,12 @@ pub trait ProtocolConnection<CS: CommitmentScheme> {
     fn recv_choice(&self) -> VerifierChoice;
     fn recv_openings(&self) -> (Vec<CS::Value>, Vec<CS::Randomness>);
     fn recv_permutation(&self) -> Vec<usize>;
+    fn recv_randomness(&self) -> Vec<CS::Randomness>;
 
     fn send_public_parameters(&self, parameters: &CS::PublicParameters);
     fn send_commitments(&self, commitment: &[CS::Commitment]);
     fn send_choice(&self, choice: VerifierChoice);
     fn send_openings(&self, values: &[CS::Value], randomness: &[CS::Randomness]);
     fn send_permutation(&self, permutation: &[usize]);
-}
-
-#[derive(Clone, Copy)]
-pub enum VerifierChoice {
-    RevealPermutationAndBlinding,
-    RevealInnerValues,
+    fn send_randomness(&self, randomness: &[CS::Randomness]);
 }

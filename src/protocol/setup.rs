@@ -1,16 +1,14 @@
-use rand::seq::SliceRandom;
-use rand::thread_rng;
 use std::collections::HashMap;
-use std::iter::{repeat, repeat_with, zip};
+use std::iter::zip;
 use strum::{Display, IntoEnumIterator};
 
 use crate::commitment::AdditiveCommitmentScheme;
-use crate::conn::{ProtocolConnection, VerifierChoice};
+use crate::conn::ProtocolConnection;
 use crate::model::Rank;
-use crate::protocol::{Commitment, KnownCommitment, Piece, Position};
+use crate::protocol::poscv::{ProofInput, VerifyInfo};
+use crate::protocol::{poscv, Commitment, KnownCommitment, Piece, Position};
 
-pub const PROOF_ITERATION_COUNT: usize = 20;
-
+#[derive(Debug)]
 pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
     pub piece_map: HashMap<Position, Piece<CS>>,
 }
@@ -47,9 +45,8 @@ pub fn setup<CS: AdditiveCommitmentScheme>(
 }
 
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
-    Rank::iter().all(|rank| {
-        pieces.iter().filter(|&piece| *piece == rank).count() == rank.placement_limit() as usize
-    })
+    Rank::iter()
+        .all(|rank| pieces.iter().filter(|&piece| *piece == rank).count() == rank.placement_limit())
 }
 
 fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
@@ -84,48 +81,20 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     conn.send_commitments(&move_commitments);
 
     // Prove correct rank commitments
-    for _ in 0..PROOF_ITERATION_COUNT {
-        // Blind and shuffle commitments
-        let (blinded_shuffled_rank_commitments, blinding_terms, permutation) =
-            blind_and_shuffle(&pp, &known_rank_commitments);
-        let bsr_commitments = blinded_shuffled_rank_commitments
-            .iter()
-            .map(|c| c.commitment.clone())
-            .collect::<Vec<_>>();
-
-        conn.send_commitments(&bsr_commitments);
-
-        match conn.recv_choice() {
-            VerifierChoice::RevealPermutationAndBlinding => {
-                conn.send_permutation(&permutation);
-
-                let values: Vec<CS::Value> =
-                    blinding_terms.iter().map(|c| c.value.clone()).collect();
-                let randomness: Vec<CS::Randomness> = blinding_terms
-                    .iter()
-                    .map(|c| c.randomness.clone())
-                    .collect();
-                conn.send_openings(&values, &randomness);
-            }
-            VerifierChoice::RevealInnerValues => {
-                let values: Vec<CS::Value> = blinded_shuffled_rank_commitments
-                    .iter()
-                    .map(|c| c.value.clone())
-                    .collect();
-                let randomness: Vec<CS::Randomness> = blinded_shuffled_rank_commitments
-                    .iter()
-                    .map(|c| c.randomness.clone())
-                    .collect();
-                conn.send_openings(&values, &randomness);
-            }
-        }
-    }
+    let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
+    poscv::prove_shuffled_commitment_values(conn, rank_proof_input);
 
     // Prove correct move commitments
-    for _ in 0..PROOF_ITERATION_COUNT {}
+    let move_proof_input = ProofInput::new(&pp, &known_move_commitments);
+    poscv::prove_shuffled_commitment_values(conn, move_proof_input);
 
     // Prove move matches rank
-    for _ in 0..PROOF_ITERATION_COUNT {}
+    let known_move_rank_commitments: Vec<KnownCommitment<CS>> =
+        zip(&known_move_commitments, &known_rank_commitments)
+            .map(|(cm, cr)| cm.add(cr, &pp))
+            .collect();
+    let move_rank_proof_input = ProofInput::new(&pp, &known_move_rank_commitments);
+    poscv::prove_shuffled_commitment_values(conn, move_rank_proof_input);
 
     // Store pieces
     Ok(
@@ -137,39 +106,6 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
             })
             .collect(),
     )
-}
-
-fn blind_and_shuffle<CS: AdditiveCommitmentScheme>(
-    pp: &CS::PublicParameters,
-    commitments: &[KnownCommitment<CS>],
-) -> (
-    Vec<KnownCommitment<CS>>,
-    Vec<KnownCommitment<CS>>,
-    [usize; 40],
-) {
-    let blinding_terms = blinding_terms(pp);
-    let blinded_commitments: Vec<KnownCommitment<CS>> = zip(commitments, &blinding_terms)
-        .map(|(r, z)| r.add(z, pp))
-        .collect();
-
-    let permutation = generate_permutation();
-
-    let mut shuffled_blinded_commitments: [Option<KnownCommitment<CS>>; 40] = repeat_with(|| None)
-        .take(40)
-        .collect::<Vec<_>>()
-        .try_into()
-        .unwrap();
-    for (i, blinded_commitment) in blinded_commitments.into_iter().enumerate() {
-        let j = permutation[i];
-        shuffled_blinded_commitments[j] = Some(blinded_commitment);
-    }
-
-    let shuffled_blinded_commitments = shuffled_blinded_commitments
-        .into_iter()
-        .map(|r| r.unwrap())
-        .collect();
-
-    (shuffled_blinded_commitments, blinding_terms, permutation)
 }
 
 fn create_commitment<'a, CS: AdditiveCommitmentScheme>(
@@ -186,18 +122,6 @@ fn create_commitment<'a, CS: AdditiveCommitmentScheme>(
     }
 }
 
-fn blinding_terms<CS: AdditiveCommitmentScheme>(
-    pp: &CS::PublicParameters,
-) -> Vec<KnownCommitment<CS>> {
-    repeat(0u8).take(40).map(create_commitment(pp)).collect()
-}
-
-fn generate_permutation() -> [usize; 40] {
-    let mut permutation: [usize; 40] = (0..40).collect::<Vec<_>>().try_into().unwrap();
-    permutation.shuffle(&mut thread_rng());
-    permutation
-}
-
 fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     conn: &impl ProtocolConnection<CS>,
 ) -> Result<Vec<Piece<CS>>, SetupError> {
@@ -210,73 +134,38 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     let move_commitments = conn.recv_commitments();
 
     // Verify correct rank commitments
-    for _ in 0..PROOF_ITERATION_COUNT {
-        let bsr = conn.recv_commitments();
-
-        let choice = *[
-            VerifierChoice::RevealPermutationAndBlinding,
-            VerifierChoice::RevealInnerValues,
-        ]
-        .choose(&mut thread_rng())
-        .unwrap();
-        conn.send_choice(choice);
-
-        match choice {
-            VerifierChoice::RevealPermutationAndBlinding => {
-                let permutation = conn.recv_permutation();
-                // TODO: check that it is a valid permutation
-
-                // Assume that all the values are zero
-                // TODO: don't send values, just randomness
-                let (_, zero_randomness) = conn.recv_openings();
-
-                // Test that applying permutation and adding zero commitments yields blinded and
-                // shuffled commitments.
-                let mut blinded = Vec::with_capacity(40);
-                for i in 0..40 {
-                    let zero_commitment = CS::commit_with_randomness(
-                        &pp,
-                        &CS::Value::from(0),
-                        zero_randomness.get(i).unwrap(),
-                    );
-                    let rank_commitment = rank_commitments.get(i).unwrap();
-
-                    blinded.push(CS::add_commitments(&pp, &zero_commitment, rank_commitment));
-                }
-                let reconstructed = permute(&blinded, &permutation);
-
-                if bsr != reconstructed {
-                    return Err(SetupError::InvalidPermutationAndBlinding);
-                }
-            }
-            VerifierChoice::RevealInnerValues => {
-                let (values, randomness) = conn.recv_openings();
-
-                let mut rank_counter: HashMap<Rank, u8> = HashMap::new();
-                for (v, (r, c)) in zip(&values, zip(&randomness, &bsr)) {
-                    if !CS::open(&pp, v, r, c) {
-                        return Err(SetupError::OpenFailed);
-                    }
-                    let r =
-                        value_to_rank::<CS>(v).ok_or(SetupError::CommitmentContainsInvalidRank)?;
-
-                    *rank_counter.entry(r).or_insert(0) += 1;
-                }
-
-                for (rank, count) in rank_counter {
-                    if count != rank.placement_limit() {
-                        return Err(SetupError::TooManyEnemyWithRank(rank));
-                    }
-                }
-            }
-        }
-    }
+    let mut rank_counts = HashMap::new();
+    Rank::iter().for_each(|rank| {
+        let val = CS::Value::from(rank as isize as u8);
+        rank_counts.insert(val, rank.placement_limit());
+    });
+    let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
+    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Verify correct move commitments
-    for _ in 0..PROOF_ITERATION_COUNT {}
+    let mut move_counts = HashMap::new();
+    Rank::iter().for_each(|rank| {
+        let val = CS::Value::from(rank.can_move() as u8);
+        *move_counts.entry(val).or_insert(0) += rank.placement_limit();
+    });
+    let verify_info = VerifyInfo::new(&pp, move_commitments.iter().collect(), move_counts);
+    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Verify move matches rank
-    for _ in 0..PROOF_ITERATION_COUNT {}
+    let move_rank_commitments: Vec<CS::Commitment> = zip(&move_commitments, &rank_commitments)
+        .map(|(cm, cr)| CS::add_commitments(&pp, cm, cr))
+        .collect();
+    let mut move_rank_counts = HashMap::new();
+    Rank::iter().for_each(|rank| {
+        let val = CS::Value::from(rank as isize as u8 + rank.can_move() as u8);
+        *move_rank_counts.entry(val).or_insert(0) += rank.placement_limit();
+    });
+    let verify_info = VerifyInfo::new(
+        &pp,
+        move_rank_commitments.iter().collect(),
+        move_rank_counts,
+    );
+    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Return verified pieces
     Ok(zip(rank_commitments, move_commitments)
@@ -285,69 +174,6 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
             rank_com: Commitment::Closed(rank_com),
         })
         .collect())
-}
-
-/// `permutation` vec holds index of new position
-fn permute<T: Clone>(values: &[T], permutation: &[usize]) -> Vec<T> {
-    debug_assert_eq!(values.len(), permutation.len());
-
-    let mut reverse_permutation = vec![0; permutation.len()];
-    for i in 0..permutation.len() {
-        reverse_permutation[permutation[i]] = i;
-    }
-
-    let mut permuted = Vec::with_capacity(values.len());
-    for i in 0..values.len() {
-        permuted.push(values[reverse_permutation[i]].clone());
-    }
-
-    permuted
-}
-
-fn value_to_rank<CS: AdditiveCommitmentScheme>(value: &CS::Value) -> Option<Rank> {
-    Rank::iter().find(|&rank| *value == CS::Value::from(rank as u8))
-}
-// fn add_piece(&mut self, position: Position, rank: Rank) -> Result<(), SetupError> {
-//     if !self.inside_area(position) {
-//         return Err(SetupError::OutsideStartingArea(position));
-//     }
-//
-//     let index = self.position_to_index(position, self.starting_player);
-//     let existing_rank = self.pieces[index];
-//     if existing_rank.is_some() && existing_rank.unwrap() == rank {
-//         return Ok(());
-//     }
-//
-//     let count = self
-//         .pieces
-//         .iter()
-//         .flat_map(|r| r.into_iter())
-//         .filter(|&&r| r == rank)
-//         .count();
-//     if count >= rank.placement_limit().into() {
-//         return Err(SetupError::TooManyFriendlyWithRank(rank));
-//     }
-//
-//     self.pieces[index] = Some(rank);
-//
-//     Ok(())
-// }
-//
-// fn inside_area(&self, position: Position) -> bool {
-//     let (x, y) = position;
-//     if self.starting_player {
-//         (0..=9).contains(&x) && (0..=3).contains(&y)
-//     } else {
-//         (0..=9).contains(&x) && (6..=9).contains(&y)
-//     }
-// }
-
-fn position_to_index(position: Position, starting_player: bool) -> usize {
-    if starting_player {
-        position.0 + position.1 * 10
-    } else {
-        9 - position.0 + (9 - position.1) * 10
-    }
 }
 
 fn index_to_position(index: usize, starting_player: bool) -> Position {
@@ -369,6 +195,9 @@ pub enum SetupError {
     InvalidPermutationAndBlinding,
     OpenFailed,
     CommitmentContainsInvalidRank,
+    WrongNumberOfUniqueValues,
+    MissingExpectedValue,
+    UnexpectedNumberOfValues,
 }
 
 #[cfg(test)]

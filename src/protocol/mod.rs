@@ -2,6 +2,7 @@ use crate::commitment::AdditiveCommitmentScheme;
 use crate::model::Rank;
 
 pub mod game;
+pub mod poscv;
 pub mod setup;
 
 pub type Position = (usize, usize);

@@ -6,11 +6,12 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use stratego_p2p::commitment::pedersen::{ParameterSet, PedersenCommitment};
 use stratego_p2p::commitment::CommitmentScheme;
-use stratego_p2p::conn::{ProtocolConnection, VerifierChoice};
+use stratego_p2p::conn::ProtocolConnection;
 use stratego_p2p::model::Rank;
 use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
+use stratego_p2p::protocol::poscv::VerifierChoice;
 
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
@@ -111,6 +112,10 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         (0..40).collect()
     }
 
+    fn recv_randomness(&self) -> Vec<U512> {
+        todo!()
+    }
+
     fn send_public_parameters(&self, parameters: &ParameterSet) {
         self.inner_state.lock().unwrap().local_pp = Some(parameters.clone());
     }
@@ -122,4 +127,8 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
     fn send_openings(&self, _values: &[U512], _randomness: &[U512]) {}
 
     fn send_permutation(&self, _permutation: &[usize]) {}
+
+    fn send_randomness(&self, _randomness: &[U512]) {
+        todo!()
+    }
 }

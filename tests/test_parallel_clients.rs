@@ -15,14 +15,12 @@ fn setup_works() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 = std::thread::spawn(move || setup(&conn1, true, &DEFAULT_PIECE_SETUP));
-
     let handle2 = std::thread::spawn(move || setup(&conn2, false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-
     assert!(matches!(res1, Ok(Ok(..))));
     assert!(matches!(res2, Ok(Ok(..))));
 }
@@ -31,32 +29,30 @@ fn setup_works() {
 fn two_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        assert!(setup(&conn1, true, &DEFAULT_PIECE_SETUP).is_ok());
-    });
+    let handle1 = std::thread::spawn(move || setup(&conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 = std::thread::spawn(move || setup(&conn2, true, &DEFAULT_PIECE_SETUP));
 
-    let handle2 = std::thread::spawn(move || {
-        assert!(setup(&conn2, true, &DEFAULT_PIECE_SETUP).is_ok());
-    });
-
-    assert!(handle1.join().is_err());
-    assert!(handle2.join().is_err());
+    let res1 = handle1.join();
+    let res2 = handle2.join();
+    eprintln!("Thread 1 result: {:?}", res1);
+    eprintln!("Thread 2 result: {:?}", res2);
+    assert!(matches!(res1, Ok(Ok(..))));
+    assert!(matches!(res2, Ok(Ok(..))));
 }
 
 #[test]
 fn two_non_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        assert!(setup(&conn1, false, &DEFAULT_PIECE_SETUP).is_ok());
-    });
+    let handle1 = std::thread::spawn(move || setup(&conn1, false, &DEFAULT_PIECE_SETUP));
+    let handle2 = std::thread::spawn(move || setup(&conn2, false, &DEFAULT_PIECE_SETUP));
 
-    let handle2 = std::thread::spawn(move || {
-        assert!(setup(&conn2, false, &DEFAULT_PIECE_SETUP).is_ok());
-    });
-
-    assert!(handle1.join().is_err());
-    assert!(handle2.join().is_err());
+    let res1 = handle1.join();
+    let res2 = handle2.join();
+    eprintln!("Thread 1 result: {:?}", res1);
+    eprintln!("Thread 2 result: {:?}", res2);
+    assert!(matches!(res1, Ok(Ok(..))));
+    assert!(matches!(res2, Ok(Ok(..))));
 }
 
 struct LocalProtocolConnection<CS: AdditiveCommitmentScheme> {

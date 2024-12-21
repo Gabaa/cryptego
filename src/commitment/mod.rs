@@ -6,8 +6,8 @@ pub mod pedersen;
 
 pub trait CommitmentScheme: Debug + Default {
     type Randomness: Clone + Debug;
-    type Commitment: PartialEq + Clone + Debug;
-    type Value: From<u8> + Clone + PartialEq + Eq + Hash + Debug;
+    type Commitment: Clone + Debug + PartialEq;
+    type Value: From<u32> + Clone + Debug + PartialEq + Eq + Hash;
     type PublicParameters: Clone;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;

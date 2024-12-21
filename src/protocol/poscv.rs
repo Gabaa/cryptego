@@ -56,7 +56,7 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
             Vec<CS::Commitment>,
             Vec<CS::Randomness>,
         ) = (0..40)
-            .map(|_| CS::commit(pp, &CS::Value::from(0u8)))
+            .map(|_| CS::commit(pp, &CS::Value::from(0)))
             .collect();
         let blinded_commitments: Vec<CS::Commitment> = zip(&commitments, &blinding_commitments)
             .map(|(&c, b)| CS::add_commitments(pp, c, b))

@@ -1,7 +1,6 @@
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use crypto_bigint::rand_core::OsRng;
-use crypto_bigint::{NonZero, RandomMod, Uint, U512};
-use stratego_p2p::commitment::pedersen::PedersenCommitment;
+use rand::thread_rng;
+use stratego_p2p::commitment::pedersen::{PedersenCommitment, Randomness, Value};
 use stratego_p2p::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 
 pub fn criterion_benchmark(c: &mut Criterion) {
@@ -15,13 +14,13 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         b.iter(|| PedersenCommitment::check_public_parameters(black_box(&pp)))
     });
 
-    let value = U512::from_u8(10);
+    let value = Value::from(10);
 
     c.bench_function("commit (without randomness)", |b| {
         b.iter(|| PedersenCommitment::commit(black_box(&pp), black_box(&value)))
     });
 
-    let randomness = Uint::random_mod(&mut OsRng, &NonZero::from_uint(*pp.q()));
+    let randomness = Randomness::random(&mut thread_rng());
 
     c.bench_function("commit (with randomness)", |b| {
         b.iter(|| {

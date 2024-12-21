@@ -1,10 +1,11 @@
-use crypto_bigint::U512;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
 use std::iter::zip;
 use std::rc::Rc;
 use std::sync::Mutex;
-use stratego_p2p::commitment::pedersen::{ParameterSet, PedersenCommitment};
+use stratego_p2p::commitment::pedersen::{
+    Commitment, ParameterSet, PedersenCommitment, Randomness, Value,
+};
 use stratego_p2p::commitment::CommitmentScheme;
 use stratego_p2p::conn::ProtocolConnection;
 use stratego_p2p::model::Rank;
@@ -40,15 +41,15 @@ impl MockProtocolConnection {
 struct InnerState {
     // Values created by "remote" client
     remote_pp: Option<ParameterSet>,
-    rank_commit_rand: Option<Vec<U512>>,
+    rank_commit_rand: Option<Vec<Randomness>>,
 
     // Values received from local client
     local_pp: Option<ParameterSet>,
 
     // Functions for what to receive and send
     pp_fn: Box<dyn Fn() -> ParameterSet>,
-    rank_commit_fn: Box<dyn Fn(&ParameterSet) -> (Vec<U512>, Vec<U512>)>,
-    rank_open_fn: Box<dyn Fn(&[U512]) -> (Vec<U512>, Vec<U512>)>,
+    rank_commit_fn: Box<dyn Fn(&ParameterSet) -> (Vec<Commitment>, Vec<Randomness>)>,
+    rank_open_fn: Box<dyn Fn(&[Randomness]) -> (Vec<Value>, Vec<Randomness>)>,
 }
 
 impl InnerState {
@@ -61,12 +62,12 @@ impl InnerState {
             rank_commit_fn: Box::new(|pp| {
                 DEFAULT_PIECE_SETUP
                     .iter()
-                    .map(|r| PedersenCommitment::commit(pp, &U512::from_u8(*r as u8)))
+                    .map(|r| PedersenCommitment::commit(pp, &Value::from(*r as u32)))
                     .collect()
             }),
             rank_open_fn: Box::new(|rand| {
                 zip(DEFAULT_PIECE_SETUP, rand)
-                    .map(|(rank, r)| (U512::from_u8(rank as u8), r))
+                    .map(|(rank, r)| (Value::from(rank as u32), r))
                     .collect()
             }),
         }
@@ -81,7 +82,7 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         pp
     }
 
-    fn recv_commitments(&self) -> Vec<U512> {
+    fn recv_commitments(&self) -> Vec<Commitment> {
         let mut guard = self.inner_state.lock().unwrap();
         let pp = guard.local_pp.as_ref().unwrap();
 
@@ -101,7 +102,7 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         .to_owned()
     }
 
-    fn recv_openings(&self) -> (Vec<U512>, Vec<U512>) {
+    fn recv_openings(&self) -> (Vec<Value>, Vec<Randomness>) {
         let guard = self.inner_state.lock().unwrap();
         let r = guard.rank_commit_rand.as_ref().unwrap();
 
@@ -112,7 +113,7 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         (0..40).collect()
     }
 
-    fn recv_randomness(&self) -> Vec<U512> {
+    fn recv_randomness(&self) -> Vec<Randomness> {
         todo!()
     }
 
@@ -120,15 +121,15 @@ impl ProtocolConnection<PedersenCommitment> for MockProtocolConnection {
         self.inner_state.lock().unwrap().local_pp = Some(parameters.clone());
     }
 
-    fn send_commitments(&self, _commitment: &[U512]) {}
+    fn send_commitments(&self, _commitment: &[Commitment]) {}
 
     fn send_choice(&self, _choice: VerifierChoice) {}
 
-    fn send_openings(&self, _values: &[U512], _randomness: &[U512]) {}
+    fn send_openings(&self, _values: &[Value], _randomness: &[Randomness]) {}
 
     fn send_permutation(&self, _permutation: &[usize]) {}
 
-    fn send_randomness(&self, _randomness: &[U512]) {
+    fn send_randomness(&self, _randomness: &[Randomness]) {
         todo!()
     }
 }

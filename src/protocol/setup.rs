@@ -59,12 +59,12 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     // Create commitments
     let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
         .iter()
-        .map(|&rank| rank as isize as u8)
+        .map(|&rank| rank as isize as u32)
         .map(create_commitment(&pp))
         .collect();
     let known_move_commitments: Vec<KnownCommitment<CS>> = ranks
         .iter()
-        .map(|rank| rank.can_move() as u8)
+        .map(|rank| rank.can_move() as u32)
         .map(create_commitment(&pp))
         .collect();
 
@@ -110,7 +110,7 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
 
 fn create_commitment<'a, CS: AdditiveCommitmentScheme>(
     pp: &'a CS::PublicParameters,
-) -> impl FnMut(u8) -> KnownCommitment<CS> + 'a {
+) -> impl FnMut(u32) -> KnownCommitment<CS> + 'a {
     move |value| {
         let value = CS::Value::from(value);
         let (commitment, randomness) = CS::commit(pp, &value);
@@ -136,7 +136,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     // Verify correct rank commitments
     let mut rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank as isize as u8);
+        let val = CS::Value::from(rank as isize as u32);
         rank_counts.insert(val, rank.placement_limit());
     });
     let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
@@ -145,7 +145,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     // Verify correct move commitments
     let mut move_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank.can_move() as u8);
+        let val = CS::Value::from(rank.can_move() as u32);
         *move_counts.entry(val).or_insert(0) += rank.placement_limit();
     });
     let verify_info = VerifyInfo::new(&pp, move_commitments.iter().collect(), move_counts);
@@ -157,7 +157,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
         .collect();
     let mut move_rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank as isize as u8 + rank.can_move() as u8);
+        let val = CS::Value::from(rank as isize as u32 + rank.can_move() as u32);
         *move_rank_counts.entry(val).or_insert(0) += rank.placement_limit();
     });
     let verify_info = VerifyInfo::new(

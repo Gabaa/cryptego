@@ -91,8 +91,8 @@ fn two_starting_players_fail() {
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(res1, Ok(Ok(..))));
-    assert!(matches!(res2, Ok(Ok(..))));
+    assert!(matches!(res1, Err(..))); // panic due to timeout
+    assert!(matches!(res2, Err(..))); // panic due to timeout
 }
 
 #[test]
@@ -106,8 +106,8 @@ fn two_non_starting_players_fail() {
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(res1, Ok(Ok(..))));
-    assert!(matches!(res2, Ok(Ok(..))));
+    assert!(matches!(res1, Err(..))); // panic due to timeout
+    assert!(matches!(res2, Err(..))); // panic due to timeout
 }
 
 struct LocalProtocolConnection<CS: AdditiveCommitmentScheme> {

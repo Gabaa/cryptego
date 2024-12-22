@@ -796,7 +796,6 @@ dependencies = [
  "elliptic-curve",
  "mockall",
  "p256",
- "primeorder",
  "rand",
  "strum",
 ]

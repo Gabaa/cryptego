@@ -9,7 +9,6 @@ strum = { version = "0.26", features = ["derive"] }
 
 # For Pedersen commitments
 p256 = { version = "0.13.2", features = ["expose-field"] }
-primeorder = "0.13.6"
 elliptic-curve = "0.13.8"
 
 [dev-dependencies]

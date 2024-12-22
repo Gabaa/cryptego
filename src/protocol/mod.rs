@@ -15,6 +15,18 @@ pub struct KnownCommitment<CS: AdditiveCommitmentScheme> {
 }
 
 impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
+    pub fn value(&self) -> &CS::Value {
+        &self.value
+    }
+
+    pub fn randomness(&self) -> &CS::Randomness {
+        &self.randomness
+    }
+
+    pub fn commitment(&self) -> &CS::Commitment {
+        &self.commitment
+    }
+
     fn add(&self, rhs: &KnownCommitment<CS>, pp: &CS::PublicParameters) -> KnownCommitment<CS> {
         KnownCommitment {
             value: CS::add_values(pp, &self.value, &rhs.value),
@@ -25,12 +37,6 @@ impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
 }
 
 #[derive(Debug)]
-pub enum Commitment<CS: AdditiveCommitmentScheme> {
-    Closed(CS::Commitment),
-    Opened(KnownCommitment<CS>),
-}
-
-#[derive(Debug)]
 pub enum Piece<CS: AdditiveCommitmentScheme> {
     Friendly {
         rank: Rank,
@@ -38,7 +44,7 @@ pub enum Piece<CS: AdditiveCommitmentScheme> {
         rank_com: KnownCommitment<CS>,
     },
     Enemy {
-        move_com: Commitment<CS>,
-        rank_com: Commitment<CS>,
+        move_com: CS::Commitment,
+        rank_com: CS::Commitment,
     },
 }

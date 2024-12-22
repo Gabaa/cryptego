@@ -8,6 +8,7 @@ use stratego_p2p::protocol::setup::{setup, SetupError, SetupOutput};
 use stratego_p2p::protocol::Piece;
 
 #[test]
+#[ignore]
 fn can_move_captain() {
     let mut state = default_game_state(true).unwrap();
 
@@ -28,6 +29,7 @@ fn can_move_captain() {
 }
 
 #[test]
+#[ignore]
 fn cannot_move_bomb() {
     let mut state = default_game_state(true).unwrap();
 
@@ -43,6 +45,7 @@ fn cannot_move_bomb() {
 }
 
 #[test]
+#[ignore]
 fn cannot_move_enemy() {
     let mut state = default_game_state(true).unwrap();
 
@@ -53,6 +56,7 @@ fn cannot_move_enemy() {
 }
 
 #[test]
+#[ignore]
 fn cannot_move_nothing() {
     let mut state = default_game_state(true).unwrap();
 

@@ -1,14 +1,16 @@
 mod common;
 
 use crate::common::DEFAULT_PIECE_SETUP;
+use std::collections::HashSet;
 use std::iter::{repeat_with, zip};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
-use stratego_p2p::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
+use stratego_p2p::commitment::AdditiveCommitmentScheme;
 use stratego_p2p::conn::ProtocolConnection;
 use stratego_p2p::protocol::poscv::VerifierChoice;
 use stratego_p2p::protocol::setup::setup;
+use stratego_p2p::protocol::{Piece, Position};
 
 #[test]
 fn setup_works() {
@@ -21,8 +23,61 @@ fn setup_works() {
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(res1, Ok(Ok(..))));
-    assert!(matches!(res2, Ok(Ok(..))));
+
+    if let (Ok(Ok(setup1)), Ok(Ok(setup2))) = (&res1, &res2) {
+        let pieces1 = &setup1.piece_map;
+        let pieces2 = &setup2.piece_map;
+
+        let positions1: HashSet<Position> = pieces1.keys().cloned().collect();
+        let positions2: HashSet<Position> = pieces2.keys().cloned().collect();
+        assert_eq!(positions1, positions2);
+
+        positions1
+            .into_iter()
+            .flat_map(|p| Some((pieces1.get(&p)?, pieces2.get(&p)?)))
+            .for_each(check_pieces_match_across_clients);
+    } else {
+        panic!(
+            "One or more setup procedures failed: {:?}, {:?}",
+            res1, res2
+        );
+    }
+}
+
+fn check_pieces_match_across_clients(
+    pieces: (&Piece<PedersenCommitment>, &Piece<PedersenCommitment>),
+) {
+    let piece1 = pieces.0;
+    let piece2 = pieces.1;
+
+    match (piece1, piece2) {
+        (
+            Piece::Friendly {
+                move_com: cmf,
+                rank_com: crf,
+                ..
+            },
+            Piece::Enemy {
+                move_com: cme,
+                rank_com: cre,
+            },
+        )
+        | (
+            Piece::Enemy {
+                move_com: cme,
+                rank_com: cre,
+            },
+            Piece::Friendly {
+                move_com: cmf,
+                rank_com: crf,
+                ..
+            },
+        ) => {
+            assert_eq!(cmf.commitment(), cme);
+            assert_eq!(crf.commitment(), cre);
+        }
+        _ => panic!("Pieces did not match: {:?}, {:?}", piece1, piece2),
+    }
 }
 
 #[test]

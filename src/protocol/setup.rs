@@ -6,7 +6,7 @@ use crate::commitment::AdditiveCommitmentScheme;
 use crate::conn::ProtocolConnection;
 use crate::model::Rank;
 use crate::protocol::poscv::{ProofInput, VerifyInfo};
-use crate::protocol::{poscv, Commitment, KnownCommitment, Piece, Position};
+use crate::protocol::{poscv, KnownCommitment, Piece, Position};
 
 #[derive(Debug)]
 pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
@@ -169,10 +169,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
 
     // Return verified pieces
     Ok(zip(rank_commitments, move_commitments)
-        .map(|(rank_com, move_com)| Piece::Enemy {
-            move_com: Commitment::Closed(move_com),
-            rank_com: Commitment::Closed(rank_com),
-        })
+        .map(|(rank_com, move_com)| Piece::Enemy { move_com, rank_com })
         .collect())
 }
 

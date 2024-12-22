@@ -1,8 +1,5 @@
 pub mod connection;
 
-use rand::prelude::SliceRandom;
-use stratego_p2p::commitment::CommitmentScheme;
-use stratego_p2p::conn::ProtocolConnection;
 use stratego_p2p::model::Rank;
 use stratego_p2p::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,

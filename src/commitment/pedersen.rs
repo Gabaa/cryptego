@@ -83,12 +83,6 @@ impl ParameterSet {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Value(Scalar);
 
-impl Value {
-    pub(crate) fn random(rng: &mut impl RngCore) -> Self {
-        Value(Scalar::random(rng))
-    }
-}
-
 impl From<u32> for Value {
     fn from(x: u32) -> Value {
         Value(Scalar::from(x))
@@ -161,12 +155,6 @@ impl Sub for Randomness {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Commitment(ProjectivePoint);
 
-impl Commitment {
-    pub(crate) fn random(rng: &mut impl RngCore) -> Commitment {
-        Commitment(ProjectivePoint::random(rng))
-    }
-}
-
 impl Add for Commitment {
     type Output = Commitment;
 
@@ -220,9 +208,9 @@ mod tests {
         let pp = PedersenCommitment::generate_public_parameters(256);
 
         for _ in 0..20 {
-            let a1 = Value::random(&mut thread_rng());
+            let a1 = Value::from(123);
             let (c1, r1) = PedersenCommitment::commit(&pp, &a1);
-            let a2 = Value::random(&mut thread_rng());
+            let a2 = Value::from(456);
             let (c2, r2) = PedersenCommitment::commit(&pp, &a2);
 
             assert!(PedersenCommitment::open(
@@ -240,9 +228,9 @@ mod tests {
         let pp = PedersenCommitment::generate_public_parameters(256);
 
         for _ in 0..20 {
-            let a1 = Value::random(&mut thread_rng());
+            let a1 = Value::from(123);
             let (c1, r1) = PedersenCommitment::commit(&pp, &a1);
-            let a2 = Value::random(&mut thread_rng());
+            let a2 = Value::from(456);
             let (c2, r2) = PedersenCommitment::commit(&pp, &a2);
 
             assert!(PedersenCommitment::open(

@@ -3,8 +3,6 @@ mod common;
 use crate::common::connection::LocalProtocolConnection;
 use crate::common::DEFAULT_PIECE_SETUP;
 use stratego_p2p::commitment::pedersen::PedersenCommitment;
-use stratego_p2p::commitment::AdditiveCommitmentScheme;
-use stratego_p2p::conn::ProtocolConnection;
 use stratego_p2p::protocol::setup::{setup, SetupOutput};
 use stratego_p2p::protocol::Piece;
 

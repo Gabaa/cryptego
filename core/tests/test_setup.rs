@@ -5,15 +5,14 @@ use crate::common::DEFAULT_PIECE_SETUP;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
 use std::iter::repeat_with;
-use stratego_p2p::commitment::pedersen::{
+use stratego_p2p_core::commitment::pedersen::{
     Commitment, ParameterSet, PedersenCommitment, Randomness, Value,
 };
-use stratego_p2p::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
-use stratego_p2p::conn::ProtocolConnection;
-use stratego_p2p::protocol::poscv::VerifierChoice;
-use stratego_p2p::protocol::poscv::VerifierChoice::RevealInnerValues;
-use stratego_p2p::protocol::setup::{setup, SetupError};
-use VerifierChoice::RevealPermutationAndBlinding;
+use stratego_p2p_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
+use stratego_p2p_core::conn::ProtocolConnection;
+use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealInnerValues;
+use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
+use stratego_p2p_core::protocol::setup::{setup, SetupError};
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {

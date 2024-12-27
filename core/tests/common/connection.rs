@@ -1,9 +1,9 @@
 use std::iter::{repeat_with, zip};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use stratego_p2p::commitment::AdditiveCommitmentScheme;
-use stratego_p2p::conn::ProtocolConnection;
-use stratego_p2p::protocol::poscv::VerifierChoice;
+use stratego_p2p_core::commitment::AdditiveCommitmentScheme;
+use stratego_p2p_core::conn::ProtocolConnection;
+use stratego_p2p_core::protocol::poscv::VerifierChoice;
 
 pub struct LocalProtocolConnection<CS: AdditiveCommitmentScheme> {
     name: String,

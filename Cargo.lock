@@ -789,7 +789,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stratego-p2p"
+name = "stratego-p2p-core"
 version = "0.1.0"
 dependencies = [
  "criterion",

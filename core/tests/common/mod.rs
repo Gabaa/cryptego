@@ -1,7 +1,7 @@
 pub mod connection;
 
-use stratego_p2p::model::Rank;
-use stratego_p2p::model::Rank::{
+use stratego_p2p_core::model::Rank;
+use stratego_p2p_core::model::Rank::{
     Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout, Sergeant, Spy,
 };
 

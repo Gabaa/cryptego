@@ -6,7 +6,7 @@ use stratego_p2p_core::model::Rank::{
 };
 
 #[rustfmt::skip]
-#[cfg(test)]
+#[allow(dead_code)]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
     Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner,
     Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant,

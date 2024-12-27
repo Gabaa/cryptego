@@ -16,10 +16,10 @@ use stratego_p2p_core::protocol::setup::{setup, SetupError};
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (mut conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle = std::thread::spawn(move || {
-        let conn = conn2;
+        let mut conn = conn2;
 
         let pp = conn.recv_public_parameters();
 
@@ -59,7 +59,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = setup(&conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
@@ -71,10 +71,10 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (mut conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle = std::thread::spawn(move || {
-        let conn = conn2;
+        let mut conn = conn2;
 
         let pp = conn.recv_public_parameters();
 
@@ -118,7 +118,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = setup(&conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 

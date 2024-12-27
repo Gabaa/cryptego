@@ -91,14 +91,14 @@ impl<CS: AdditiveCommitmentScheme> LocalProtocolConnection<CS> {
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
 impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConnection<CS> {
-    fn recv_public_parameters(&self) -> CS::PublicParameters {
+    fn recv_public_parameters(&mut self) -> CS::PublicParameters {
         eprintln!("{} receiving public parameters", self.name);
         self.rx_pp
             .recv_timeout(RECV_TIMEOUT)
             .expect("should receive public parameters")
     }
 
-    fn recv_commitments(&self) -> Vec<CS::Commitment> {
+    fn recv_commitments(&mut self) -> Vec<CS::Commitment> {
         eprintln!("{} receiving commitments", self.name);
         repeat_with(|| {
             self.rx_cm
@@ -109,14 +109,14 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         .collect()
     }
 
-    fn recv_choice(&self) -> VerifierChoice {
+    fn recv_choice(&mut self) -> VerifierChoice {
         eprintln!("{} receiving choice", self.name);
         self.rx_choice
             .recv_timeout(RECV_TIMEOUT)
             .expect("should receive choice")
     }
 
-    fn recv_openings(&self) -> (Vec<CS::Value>, Vec<CS::Randomness>) {
+    fn recv_openings(&mut self) -> (Vec<CS::Value>, Vec<CS::Randomness>) {
         eprintln!("{} receiving openings", self.name);
         repeat_with(|| {
             (
@@ -132,14 +132,14 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         .collect()
     }
 
-    fn recv_permutation(&self) -> Vec<usize> {
+    fn recv_permutation(&mut self) -> Vec<usize> {
         eprintln!("{} receiving permutation", self.name);
         self.rx_perm
             .recv_timeout(RECV_TIMEOUT)
             .expect("should receive permutation")
     }
 
-    fn recv_randomness(&self) -> Vec<CS::Randomness> {
+    fn recv_randomness(&mut self) -> Vec<CS::Randomness> {
         repeat_with(|| {
             self.rx_rand
                 .recv_timeout(RECV_TIMEOUT)
@@ -149,26 +149,26 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         .collect()
     }
 
-    fn send_public_parameters(&self, parameters: &CS::PublicParameters) {
+    fn send_public_parameters(&mut self, parameters: &CS::PublicParameters) {
         eprintln!("{} sending public parameters", self.name);
         self.tx_pp
             .send(parameters.clone())
             .expect("should send public parameters");
     }
 
-    fn send_commitments(&self, commitments: &[CS::Commitment]) {
+    fn send_commitments(&mut self, commitments: &[CS::Commitment]) {
         eprintln!("{} sending commitments", self.name);
         for cm in commitments {
             self.tx_cm.send(cm.clone()).expect("should send commitment");
         }
     }
 
-    fn send_choice(&self, choice: VerifierChoice) {
+    fn send_choice(&mut self, choice: VerifierChoice) {
         eprintln!("{} sending choice", self.name);
         self.tx_choice.send(choice).expect("should send choice");
     }
 
-    fn send_openings(&self, values: &[CS::Value], randomness: &[CS::Randomness]) {
+    fn send_openings(&mut self, values: &[CS::Value], randomness: &[CS::Randomness]) {
         eprintln!("{} sending openings", self.name);
         for (value, randomness) in zip(values, randomness) {
             self.tx_val
@@ -180,14 +180,14 @@ impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConne
         }
     }
 
-    fn send_permutation(&self, permutation: &[usize]) {
+    fn send_permutation(&mut self, permutation: &[usize]) {
         eprintln!("{} sending permutation", self.name);
         self.tx_perm
             .send(permutation.to_vec())
             .expect("should send permutation");
     }
 
-    fn send_randomness(&self, randomness: &[CS::Randomness]) {
+    fn send_randomness(&mut self, randomness: &[CS::Randomness]) {
         for rand in randomness {
             self.tx_rand
                 .send(rand.clone())

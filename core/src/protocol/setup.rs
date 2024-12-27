@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::iter::zip;
+use std::{collections::HashMap, error::Error};
 use strum::{Display, IntoEnumIterator};
 
 use crate::commitment::AdditiveCommitmentScheme;
@@ -15,7 +15,7 @@ pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
 
 /// Perform setup procedure.
 pub fn setup<CS: AdditiveCommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     starting_player: bool,
     ranks: &[Rank; 40],
 ) -> Result<SetupOutput<CS>, SetupError> {
@@ -50,7 +50,7 @@ fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
 }
 
 fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     ranks: &[Rank; 40],
 ) -> Result<Vec<Piece<CS>>, SetupError> {
     // Get public parameters
@@ -120,7 +120,7 @@ fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
 }
 
 fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
 ) -> Result<Vec<Piece<CS>>, SetupError> {
     // Generate and send public parameters
     let pp = CS::generate_public_parameters(256);
@@ -193,6 +193,8 @@ pub enum SetupError {
     MissingExpectedValue,
     UnexpectedNumberOfValues,
 }
+
+impl Error for SetupError {}
 
 #[cfg(test)]
 mod tests {

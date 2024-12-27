@@ -8,10 +8,10 @@ use stratego_p2p_core::protocol::Piece;
 
 #[test]
 fn setup_works() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&conn1, true, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&conn2, false, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 = std::thread::spawn(move || setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -100,10 +100,10 @@ fn check_pieces_match_across_clients(
 
 #[test]
 fn two_starting_players_fail() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&conn1, true, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&conn2, true, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 = std::thread::spawn(move || setup(&mut conn2, true, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -115,10 +115,10 @@ fn two_starting_players_fail() {
 
 #[test]
 fn two_non_starting_players_fail() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&conn1, false, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&conn2, false, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || setup(&mut conn1, false, &DEFAULT_PIECE_SETUP));
+    let handle2 = std::thread::spawn(move || setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();

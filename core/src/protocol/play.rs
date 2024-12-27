@@ -16,45 +16,9 @@ pub enum PlayError {
     InvalidMoveCommitmentValue,
     InvalidRankCommitmentValue,
 }
-//
-// pub fn perform_move<CS: CommitmentScheme>(
-//     pieces: &HashMap<Position, Piece<CS>>,
-//     origin: Position,
-//     destination: Position,
-// ) -> Result<MoveResult<CS>, PlayError> {
-//     match (pieces.get(&origin), pieces.get(&destination)) {
-//         (None, _) => Err(PlayError::NoPieceAtOrigin),
-//         (Some(Piece::Enemy { .. }), _) => Err(PlayError::EnemyPieceMoved),
-//         (
-//             Some(Piece::Friendly {
-//                 rank: Rank::Flag | Rank::Bomb,
-//                 ..
-//             }),
-//             _,
-//         ) => Err(PlayError::ImmobilePieceMoved),
-//         (
-//             Some(Piece::Friendly {
-//                 rank,
-//                 move_com,
-//                 rank_com,
-//             }),
-//             None,
-//         ) => {
-//             // TODO
-//             // let x = pieces.remove(&origin).ok_or(PlayError::NoPieceAtOrigin)?;
-//             //
-//             // match pieces.insert(destination, x) {
-//             //     None => Ok(()),
-//             //     Some(_) => Ok(()),
-//             // }
-//
-//             Err(PlayError::ImmobilePieceMoved)
-//         }
-//     }
-// }
 
 pub fn open_move<CS: CommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     piece: &Piece<CS>,
 ) -> Result<(), PlayError> {
     match piece {
@@ -67,7 +31,7 @@ pub fn open_move<CS: CommitmentScheme>(
 }
 
 pub fn recv_move_opening<CS: CommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     pp: &CS::PublicParameters,
     piece: &Piece<CS>,
 ) -> Result<bool, PlayError> {
@@ -93,7 +57,7 @@ pub fn recv_move_opening<CS: CommitmentScheme>(
 }
 
 pub fn open_rank<CS: CommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     piece: &Piece<CS>,
 ) -> Result<(), PlayError> {
     match piece {
@@ -106,7 +70,7 @@ pub fn open_rank<CS: CommitmentScheme>(
 }
 
 pub fn recv_rank_opening<CS: CommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     pp: &CS::PublicParameters,
     piece: &Piece<CS>,
 ) -> Result<Rank, PlayError> {
@@ -166,12 +130,12 @@ mod tests {
         let mut conn = MockProtocolConnection::new();
 
         conn.expect_send_openings().times(1).return_const(());
-        assert!(matches!(open_move(&conn, &piece), Ok(())));
+        assert!(matches!(open_move(&mut conn, &piece), Ok(())));
 
         conn.checkpoint();
 
         conn.expect_send_openings().times(1).return_const(());
-        assert!(matches!(open_rank(&conn, &piece), Ok(())));
+        assert!(matches!(open_rank(&mut conn, &piece), Ok(())));
     }
 
     #[test]
@@ -181,14 +145,14 @@ mod tests {
             rank_com: Commitment::random(&mut thread_rng()),
         };
 
-        let conn = MockProtocolConnection::new();
+        let mut conn = MockProtocolConnection::new();
 
         assert!(matches!(
-            open_move(&conn, &enemy_piece),
+            open_move(&mut conn, &enemy_piece),
             Err(PlayError::MayNotOpenEnemyCommitment)
         ));
         assert!(matches!(
-            open_rank(&conn, &enemy_piece),
+            open_rank(&mut conn, &enemy_piece),
             Err(PlayError::MayNotOpenEnemyCommitment)
         ));
     }

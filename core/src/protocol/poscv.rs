@@ -40,7 +40,7 @@ impl<'a, CS: AdditiveCommitmentScheme> ProofInput<'a, CS> {
 }
 
 pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     proof_input: ProofInput<CS>,
 ) {
     let ProofInput {
@@ -107,7 +107,7 @@ impl<'a, CS: AdditiveCommitmentScheme> VerifyInfo<'a, CS> {
 }
 
 pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
-    conn: &impl ProtocolConnection<CS>,
+    conn: &mut impl ProtocolConnection<CS>,
     verify_info: VerifyInfo<CS>,
 ) -> Result<(), SetupError> {
     let VerifyInfo {

@@ -789,6 +789,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stratego-p2p"
+version = "0.1.0"
+dependencies = [
+ "stratego-p2p-core",
+]
+
+[[package]]
 name = "stratego-p2p-core"
 version = "0.1.0"
 dependencies = [

@@ -56,7 +56,7 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
             Vec<CS::Commitment>,
             Vec<CS::Randomness>,
         ) = (0..40)
-            .map(|_| CS::commit(pp, &CS::Value::from(0)))
+            .map(|_| CS::commit(pp, &CS::Value::from(false)))
             .collect();
         let blinded_commitments: Vec<CS::Commitment> = zip(&commitments, &blinding_commitments)
             .map(|(&c, b)| CS::add_commitments(pp, c, b))
@@ -128,7 +128,7 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
                 let permutation = conn.recv_permutation();
                 let blinding_random_values = conn.recv_randomness();
 
-                let zero = CS::Value::from(0);
+                let zero = CS::Value::from(false);
 
                 for i in 0..40 {
                     let blinding_random_value = blinding_random_values
@@ -193,10 +193,7 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
 }
 
 fn make_permutation<const N: usize>() -> [usize; N] {
-    let mut permutation: [usize; N] = [0; N];
-    for i in 0..N {
-        permutation[i] = i;
-    }
+    let mut permutation: [usize; N] = (0..N).collect::<Vec<_>>().try_into().unwrap();
     permutation.shuffle(&mut thread_rng());
     permutation
 }

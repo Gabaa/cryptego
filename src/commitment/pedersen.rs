@@ -5,6 +5,7 @@
 //! https://link.springer.com/chapter/10.1007/3-540-46766-1_9
 
 use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
+use crate::model::Rank;
 use elliptic_curve::bigint::U256;
 use elliptic_curve::{Field, Group};
 use p256::elliptic_curve::Curve;
@@ -12,6 +13,7 @@ use p256::{NistP256, ProjectivePoint, Scalar};
 use rand::{thread_rng, RngCore};
 use std::hash::Hash;
 use std::ops::{Add, Sub};
+use strum::IntoEnumIterator;
 
 #[derive(Default, Debug)]
 pub struct PedersenCommitment {}
@@ -89,6 +91,42 @@ impl From<u32> for Value {
     }
 }
 
+impl From<Rank> for Value {
+    fn from(rank: Rank) -> Value {
+        Value(Scalar::from(rank as isize as u32))
+    }
+}
+
+impl TryFrom<Value> for Rank {
+    type Error = &'static str;
+
+    fn try_from(value: Value) -> Result<Rank, Self::Error> {
+        Rank::iter()
+            .find(|&r| Value::from(r) == value)
+            .ok_or("Value does not match a rank.")
+    }
+}
+
+impl From<bool> for Value {
+    fn from(b: bool) -> Value {
+        Value(Scalar::from(b as u32))
+    }
+}
+
+impl TryFrom<Value> for bool {
+    type Error = &'static str;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        if value.0 == Scalar::ZERO {
+            Ok(false)
+        } else if value.0 == Scalar::ONE {
+            Ok(true)
+        } else {
+            Err("Value is not zero or one.")
+        }
+    }
+}
+
 impl Add for Value {
     type Output = Value;
 
@@ -154,6 +192,13 @@ impl Sub for Randomness {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Commitment(ProjectivePoint);
+
+#[cfg(test)]
+impl Commitment {
+    pub(crate) fn random(rng: &mut impl RngCore) -> Self {
+        Commitment(ProjectivePoint::random(rng))
+    }
+}
 
 impl Add for Commitment {
     type Output = Commitment;

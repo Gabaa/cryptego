@@ -15,7 +15,6 @@ use stratego_p2p::protocol::poscv::VerifierChoice::RevealInnerValues;
 use stratego_p2p::protocol::setup::{setup, SetupError};
 use VerifierChoice::RevealPermutationAndBlinding;
 
-/// Test that one party is not able to finish the PoSCV with new commitments.
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
@@ -71,7 +70,6 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
     assert!(matches!(handle.join(), Err(..)));
 }
 
-/// Test that one party is not able to finish the PoSCV with new commitments.
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
     let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
@@ -129,7 +127,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
 }
 
 fn fake_commitments(pp: &ParameterSet) -> (Vec<Commitment>, Vec<Randomness>) {
-    repeat_with(|| PedersenCommitment::commit(&pp, &Value::from(0u32)))
+    repeat_with(|| PedersenCommitment::commit(pp, &Value::from(0u32)))
         .take(40)
         .collect()
 }

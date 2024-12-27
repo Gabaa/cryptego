@@ -1,14 +1,14 @@
-use crate::commitment::AdditiveCommitmentScheme;
+use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 use crate::model::Rank;
 
-pub mod game;
+pub mod play;
 pub mod poscv;
 pub mod setup;
 
 pub type Position = (usize, usize);
 
 #[derive(Debug, Clone, Copy)]
-pub struct KnownCommitment<CS: AdditiveCommitmentScheme> {
+pub struct KnownCommitment<CS: CommitmentScheme> {
     value: CS::Value,
     randomness: CS::Randomness,
     commitment: CS::Commitment,
@@ -37,7 +37,7 @@ impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
 }
 
 #[derive(Debug)]
-pub enum Piece<CS: AdditiveCommitmentScheme> {
+pub enum Piece<CS: CommitmentScheme> {
     Friendly {
         rank: Rank,
         move_com: KnownCommitment<CS>,

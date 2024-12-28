@@ -26,6 +26,7 @@ fn main() -> Result<()> {
         None => host()?,
     };
 
+    println!("Performing setup. starting_player={}", starting_player);
     let setup_output = setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
     println!("{:?}", setup_output);

@@ -7,10 +7,12 @@
 use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 use crate::model::Rank;
 use elliptic_curve::bigint::U256;
+use elliptic_curve::group::prime::PrimeCurveAffine;
 use elliptic_curve::{Field, Group};
-use p256::elliptic_curve::Curve;
+use p256::{elliptic_curve::Curve, AffinePoint};
 use p256::{NistP256, ProjectivePoint, Scalar};
 use rand::{thread_rng, RngCore};
+use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use std::ops::{Add, Sub};
 use strum::IntoEnumIterator;
@@ -25,8 +27,8 @@ impl CommitmentScheme for PedersenCommitment {
     type PublicParameters = ParameterSet;
 
     fn generate_public_parameters(_security_parameter: usize) -> ParameterSet {
-        let g = ProjectivePoint::random(&mut thread_rng());
-        let h = ProjectivePoint::random(&mut thread_rng());
+        let g = ProjectivePoint::random(&mut thread_rng()).to_affine();
+        let h = ProjectivePoint::random(&mut thread_rng()).to_affine();
         ParameterSet { g, h }
     }
 
@@ -39,7 +41,7 @@ impl CommitmentScheme for PedersenCommitment {
         value: &Value,
         randomness: &Randomness,
     ) -> Commitment {
-        Commitment(pp.g() * &value.0 + pp.h() * &randomness.0)
+        Commitment((pp.g * value.0 + pp.h * randomness.0).to_affine())
     }
 
     fn commit(pp: &ParameterSet, value: &Value) -> (Commitment, Randomness) {
@@ -62,10 +64,10 @@ impl AdditiveCommitmentScheme for PedersenCommitment {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParameterSet {
-    g: ProjectivePoint,
-    h: ProjectivePoint,
+    g: AffinePoint,
+    h: AffinePoint,
 }
 
 impl ParameterSet {
@@ -73,16 +75,16 @@ impl ParameterSet {
         NistP256::ORDER
     }
 
-    pub fn g(&self) -> &ProjectivePoint {
+    pub fn g(&self) -> &AffinePoint {
         &self.g
     }
 
-    pub fn h(&self) -> &ProjectivePoint {
+    pub fn h(&self) -> &AffinePoint {
         &self.h
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Value(Scalar);
 
 impl From<u32> for Value {
@@ -157,7 +159,7 @@ impl Hash for Value {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Randomness(Scalar);
 
 impl Randomness {
@@ -190,13 +192,13 @@ impl Sub for Randomness {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Commitment(ProjectivePoint);
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Commitment(AffinePoint);
 
 #[cfg(test)]
 impl Commitment {
     pub(crate) fn random(rng: &mut impl RngCore) -> Self {
-        Commitment(ProjectivePoint::random(rng))
+        Commitment(ProjectivePoint::random(rng).to_affine())
     }
 }
 
@@ -204,7 +206,7 @@ impl Add for Commitment {
     type Output = Commitment;
 
     fn add(self, other: Commitment) -> Commitment {
-        Commitment(self.0 + other.0)
+        Commitment((self.0.to_curve() + other.0.to_curve()).to_affine())
     }
 }
 
@@ -212,7 +214,7 @@ impl Add for &Commitment {
     type Output = Commitment;
 
     fn add(self, other: &Commitment) -> Commitment {
-        Commitment(self.0 + other.0)
+        Commitment((self.0.to_curve() + other.0.to_curve()).to_affine())
     }
 }
 
@@ -220,7 +222,7 @@ impl Sub for Commitment {
     type Output = Commitment;
 
     fn sub(self, rhs: Commitment) -> Commitment {
-        Commitment(self.0 - rhs.0)
+        Commitment((self.0.to_curve() - rhs.0.to_curve()).to_affine())
     }
 }
 

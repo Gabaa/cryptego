@@ -11,7 +11,7 @@ pub trait ProtocolConnection<CS: CommitmentScheme> {
     fn recv_randomness(&mut self) -> Vec<CS::Randomness>;
 
     fn send_public_parameters(&mut self, parameters: &CS::PublicParameters);
-    fn send_commitments(&mut self, commitment: &[CS::Commitment]);
+    fn send_commitments(&mut self, commitments: &[CS::Commitment]);
     fn send_choice(&mut self, choice: VerifierChoice);
     fn send_openings(&mut self, values: &[CS::Value], randomness: &[CS::Randomness]);
     fn send_permutation(&mut self, permutation: &[usize]);

@@ -1,75 +1,101 @@
 use std::{
-    io::{BufReader, BufWriter, Read, Write},
+    io::{BufRead, BufReader, BufWriter, Read, Write},
     net::TcpStream,
 };
 
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use stratego_p2p_core::{
     commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
     conn::ProtocolConnection,
     protocol::poscv::VerifierChoice,
 };
 
+/// Maximum read per
+pub const MAX_READ_LENGTH: u64 = 8192;
+
 pub struct ProtocolConnectionImpl {
-    reader: BufReader<TcpStream>,
-    writer: BufWriter<TcpStream>,
+    stream: TcpStream,
 }
 
 impl ProtocolConnectionImpl {
     pub fn new(stream: TcpStream) -> Result<Self> {
-        Ok(ProtocolConnectionImpl {
-            reader: BufReader::new(stream.try_clone()?),
-            writer: BufWriter::new(stream),
-        })
+        Ok(ProtocolConnectionImpl { stream })
+    }
+
+    pub fn reader(&self) -> Result<impl BufRead> {
+        Ok(BufReader::new(self.stream.try_clone()?).take(MAX_READ_LENGTH))
+    }
+
+    pub fn writer(&self) -> Result<impl Write> {
+        Ok(BufWriter::new(self.stream.try_clone()?))
+    }
+
+    pub fn read_object<'a, T>(&mut self, buf: &'a mut String) -> T
+    where
+        T: Deserialize<'a>,
+    {
+        self.reader()
+            .unwrap()
+            .read_line(buf)
+            .expect("should receive line feed");
+        serde_json::from_str(buf).unwrap()
+    }
+
+    pub fn write_object<T: Serialize>(&mut self, value: T) {
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let mut writer = self.writer().unwrap();
+        writer.write_all(&bytes).unwrap();
+        writer.write_all(&[b'\n']).unwrap();
     }
 }
 
 impl ProtocolConnection<PedersenCommitment> for ProtocolConnectionImpl {
     fn recv_public_parameters(&mut self) -> ParameterSet {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn recv_commitments(&mut self) -> Vec<Commitment> {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn recv_choice(&mut self) -> VerifierChoice {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn recv_openings(&mut self) -> (Vec<Value>, Vec<Randomness>) {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn recv_permutation(&mut self) -> Vec<usize> {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn recv_randomness(&mut self) -> Vec<Randomness> {
-        todo!()
+        self.read_object(&mut String::new())
     }
 
     fn send_public_parameters(&mut self, parameters: &ParameterSet) {
-        todo!()
+        self.write_object(parameters)
     }
 
-    fn send_commitments(&mut self, commitment: &[Commitment]) {
-        todo!()
+    fn send_commitments(&mut self, commitments: &[Commitment]) {
+        self.write_object(commitments)
     }
 
     fn send_choice(&mut self, choice: VerifierChoice) {
-        todo!()
+        self.write_object(choice)
     }
 
     fn send_openings(&mut self, values: &[Value], randomness: &[Randomness]) {
-        todo!()
+        self.write_object((values, randomness))
     }
 
     fn send_permutation(&mut self, permutation: &[usize]) {
-        todo!()
+        self.write_object(permutation)
     }
 
     fn send_randomness(&mut self, randomness: &[Randomness]) {
-        todo!()
+        self.write_object(randomness)
     }
 }

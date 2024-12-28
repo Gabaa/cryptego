@@ -6,12 +6,13 @@ use crate::protocol::setup::SetupError;
 use crate::protocol::KnownCommitment;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::iter::zip;
 
 pub const PROOF_ITERATION_COUNT: usize = 20;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub enum VerifierChoice {
     RevealPermutationAndBlinding,
     RevealInnerValues,

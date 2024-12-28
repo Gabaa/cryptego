@@ -20,7 +20,7 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
 
-    let starting_player = args.addr.is_some();
+    let starting_player = args.addr.is_none();
     let mut conn = match args.addr {
         Some(addr) => connect_to_host(addr).context("connecting to host")?,
         None => host()?,

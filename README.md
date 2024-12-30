@@ -72,4 +72,4 @@ sequenceDiagram
 
 ### Play phase
 
-> TODO: Describe the play phase.
+In the play phase, the player in turn can reveal commitments as necessary. When moving a piece, the move commitment is opened (if it has not already been opened). When moving a Scout more than one space, or when battling, the rank of the piece is revealed. The non-active player must verify that the commitment is valid and that the value is allowed (e.g. that an unmovable unit is moved).

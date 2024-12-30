@@ -12,6 +12,8 @@ use crate::{
 
 #[derive(Debug)]
 pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
+    pub pp: CS::PublicParameters,
+    pub opponent_pp: CS::PublicParameters,
     pub piece_map: HashMap<Position, Piece<CS>>,
 }
 
@@ -26,24 +28,30 @@ pub fn setup<CS: AdditiveCommitmentScheme>(
     }
 
     let friendly_pieces;
-    let enemy_pieces;
+    let pp;
+    let opponent_pieces;
+    let opponent_pp;
     if starting_player {
-        friendly_pieces = send_and_prove_setup(conn, ranks)?;
-        enemy_pieces = receive_and_verify_setup(conn)?;
+        (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
+        (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
     } else {
-        enemy_pieces = receive_and_verify_setup(conn)?;
-        friendly_pieces = send_and_prove_setup(conn, ranks)?;
+        (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
+        (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
     }
 
     let mut piece_map = HashMap::with_capacity(80);
     for (i, piece) in friendly_pieces.into_iter().enumerate() {
         piece_map.insert(index_to_position(i, starting_player), piece);
     }
-    for (i, piece) in enemy_pieces.into_iter().enumerate() {
+    for (i, piece) in opponent_pieces.into_iter().enumerate() {
         piece_map.insert(index_to_position(i, !starting_player), piece);
     }
 
-    Ok(SetupOutput { piece_map })
+    Ok(SetupOutput {
+        pp,
+        opponent_pp,
+        piece_map,
+    })
 }
 
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
@@ -54,7 +62,7 @@ fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
 fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     conn: &mut impl ProtocolConnection<CS>,
     ranks: &[Rank; 40],
-) -> Result<Vec<Piece<CS>>, SetupError> {
+) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
     // Get public parameters
     let pp = conn.recv_public_parameters();
 
@@ -96,7 +104,8 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     prove_shuffled_commitment_values(conn, move_rank_proof_input);
 
     // Store pieces
-    Ok(
+    Ok((
+        pp,
         zip(ranks, zip(known_rank_commitments, known_move_commitments))
             .map(|(&rank, (rank_com, move_com))| Piece::Friendly {
                 rank,
@@ -104,7 +113,7 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
                 rank_com,
             })
             .collect(),
-    )
+    ))
 }
 
 fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
@@ -119,7 +128,7 @@ fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
 
 fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     conn: &mut impl ProtocolConnection<CS>,
-) -> Result<Vec<Piece<CS>>, SetupError> {
+) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
     // Generate and send public parameters
     let pp = CS::generate_public_parameters(256);
     conn.send_public_parameters(&pp);
@@ -163,9 +172,12 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Return verified pieces
-    Ok(zip(rank_commitments, move_commitments)
-        .map(|(rank_com, move_com)| Piece::Enemy { move_com, rank_com })
-        .collect())
+    Ok((
+        pp,
+        zip(rank_commitments, move_commitments)
+            .map(|(rank_com, move_com)| Piece::Enemy { move_com, rank_com })
+            .collect(),
+    ))
 }
 
 fn index_to_position(index: usize, starting_player: bool) -> Position {

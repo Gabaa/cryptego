@@ -3,6 +3,7 @@ mod state;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use state::GameState;
 use stratego_p2p_core::{
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
@@ -30,7 +31,9 @@ fn main() -> Result<()> {
     println!("Performing setup. starting_player={}", starting_player);
     let setup_output = setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
-    println!("{:?}", setup_output);
+    let state = GameState::new(setup_output);
+
+    println!("{:?}", state);
 
     Ok(())
 }

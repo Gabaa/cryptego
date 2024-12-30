@@ -6,15 +6,18 @@ use stratego_p2p_core::{
     protocol::setup::SetupOutput,
 };
 
+#[derive(Debug)]
 pub struct GameState {
     pp: ParameterSet,
+    opponent_pp: ParameterSet,
     piece_map: HashMap<Position, Piece<PedersenCommitment>>,
 }
 
 impl GameState {
-    pub fn new(pp: ParameterSet, setup_output: SetupOutput<PedersenCommitment>) -> Self {
+    pub fn new(setup_output: SetupOutput<PedersenCommitment>) -> Self {
         Self {
-            pp,
+            pp: setup_output.pp,
+            opponent_pp: setup_output.opponent_pp,
             piece_map: setup_output.piece_map,
         }
     }

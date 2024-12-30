@@ -1,12 +1,14 @@
-use std::iter::zip;
-use std::{collections::HashMap, error::Error};
+use std::{collections::HashMap, error::Error, iter::zip};
 use strum::{Display, IntoEnumIterator};
 
-use crate::commitment::AdditiveCommitmentScheme;
-use crate::conn::ProtocolConnection;
-use crate::model::Rank;
-use crate::protocol::poscv::{ProofInput, VerifyInfo};
-use crate::protocol::{poscv, KnownCommitment, Piece, Position};
+use crate::{
+    commitment::AdditiveCommitmentScheme,
+    conn::ProtocolConnection,
+    model::{KnownCommitment, Piece, Position, Rank},
+    protocol::poscv::{
+        prove_shuffled_commitment_values, verify_shuffled_commitment_values, ProofInput, VerifyInfo,
+    },
+};
 
 #[derive(Debug)]
 pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
@@ -68,22 +70,22 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     // Send commitments
     let rank_commitments: Vec<CS::Commitment> = known_rank_commitments
         .iter()
-        .map(|c| c.commitment.clone())
+        .map(|c| c.commitment().clone())
         .collect();
     conn.send_commitments(&rank_commitments);
     let move_commitments: Vec<CS::Commitment> = known_move_commitments
         .iter()
-        .map(|c| c.commitment.clone())
+        .map(|c| c.commitment().clone())
         .collect();
     conn.send_commitments(&move_commitments);
 
     // Prove correct rank commitments
     let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
-    poscv::prove_shuffled_commitment_values(conn, rank_proof_input);
+    prove_shuffled_commitment_values(conn, rank_proof_input);
 
     // Prove correct move commitments
     let move_proof_input = ProofInput::new(&pp, &known_move_commitments);
-    poscv::prove_shuffled_commitment_values(conn, move_proof_input);
+    prove_shuffled_commitment_values(conn, move_proof_input);
 
     // Prove move matches rank
     let known_move_rank_commitments: Vec<KnownCommitment<CS>> =
@@ -91,7 +93,7 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
             .map(|(cm, cr)| cm.add(cr, &pp))
             .collect();
     let move_rank_proof_input = ProofInput::new(&pp, &known_move_rank_commitments);
-    poscv::prove_shuffled_commitment_values(conn, move_rank_proof_input);
+    prove_shuffled_commitment_values(conn, move_rank_proof_input);
 
     // Store pieces
     Ok(
@@ -109,13 +111,9 @@ fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
     pp: &CS::PublicParameters,
 ) -> impl FnMut(T) -> KnownCommitment<CS> + '_ {
     move |v| {
-        let value: CS::Value = v.into();
+        let value = v.into();
         let (commitment, randomness) = CS::commit(pp, &value);
-        KnownCommitment::<CS> {
-            value,
-            randomness,
-            commitment,
-        }
+        KnownCommitment::new(value, randomness, commitment)
     }
 }
 
@@ -137,7 +135,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
         rank_counts.insert(val, rank.placement_limit());
     });
     let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
-    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
+    verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Verify correct move commitments
     let mut move_counts = HashMap::new();
@@ -146,7 +144,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
         *move_counts.entry(val).or_insert(0) += rank.placement_limit();
     });
     let verify_info = VerifyInfo::new(&pp, move_commitments.iter().collect(), move_counts);
-    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
+    verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Verify move matches rank
     let move_rank_commitments: Vec<CS::Commitment> = zip(&move_commitments, &rank_commitments)
@@ -162,7 +160,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
         move_rank_commitments.iter().collect(),
         move_rank_counts,
     );
-    poscv::verify_shuffled_commitment_values(conn, verify_info)?;
+    verify_shuffled_commitment_values(conn, verify_info)?;
 
     // Return verified pieces
     Ok(zip(rank_commitments, move_commitments)

@@ -1,14 +1,12 @@
 //! # Proof of Shuffled Commitment Values
 
-use crate::commitment::AdditiveCommitmentScheme;
-use crate::conn::ProtocolConnection;
-use crate::protocol::setup::SetupError;
-use crate::protocol::KnownCommitment;
-use rand::prelude::SliceRandom;
-use rand::thread_rng;
+use crate::{
+    commitment::AdditiveCommitmentScheme, conn::ProtocolConnection, model::KnownCommitment,
+    protocol::setup::SetupError,
+};
+use rand::prelude::{thread_rng, SliceRandom};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::iter::zip;
+use std::{collections::HashMap, iter::zip};
 
 pub const PROOF_ITERATION_COUNT: usize = 20;
 
@@ -27,9 +25,9 @@ pub struct ProofInput<'a, CS: AdditiveCommitmentScheme> {
 
 impl<'a, CS: AdditiveCommitmentScheme> ProofInput<'a, CS> {
     pub fn new(pp: &'a CS::PublicParameters, known_commitments: &'a [KnownCommitment<CS>]) -> Self {
-        let values = known_commitments.iter().map(|kc| &kc.value).collect();
-        let random_values = known_commitments.iter().map(|kc| &kc.randomness).collect();
-        let commitments = known_commitments.iter().map(|kc| &kc.commitment).collect();
+        let values = known_commitments.iter().map(|kc| kc.value()).collect();
+        let random_values = known_commitments.iter().map(|kc| kc.randomness()).collect();
+        let commitments = known_commitments.iter().map(|kc| kc.commitment()).collect();
 
         ProofInput {
             pp,

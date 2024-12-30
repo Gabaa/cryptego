@@ -1,7 +1,8 @@
-use crate::commitment::CommitmentScheme;
-use crate::conn::ProtocolConnection;
-use crate::model::Rank;
-use crate::protocol::Piece;
+use crate::{
+    commitment::CommitmentScheme,
+    conn::ProtocolConnection,
+    model::{Piece, Rank},
+};
 use strum::Display;
 
 #[derive(Debug, Display)]
@@ -23,7 +24,10 @@ pub fn open_move<CS: CommitmentScheme>(
 ) -> Result<(), PlayError> {
     match piece {
         Piece::Friendly { move_com, .. } => {
-            conn.send_openings(&[move_com.value.clone()], &[move_com.randomness.clone()]);
+            conn.send_openings(
+                &[move_com.value().clone()],
+                &[move_com.randomness().clone()],
+            );
             Ok(())
         }
         Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -62,7 +66,10 @@ pub fn open_rank<CS: CommitmentScheme>(
 ) -> Result<(), PlayError> {
     match piece {
         Piece::Friendly { rank_com, .. } => {
-            conn.send_openings(&[rank_com.value.clone()], &[rank_com.randomness.clone()]);
+            conn.send_openings(
+                &[rank_com.value().clone()],
+                &[rank_com.randomness().clone()],
+            );
             Ok(())
         }
         Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -101,7 +108,7 @@ mod tests {
     use crate::commitment::pedersen::{Commitment, PedersenCommitment, Value};
     use crate::conn::MockProtocolConnection;
     use crate::model::Rank;
-    use crate::protocol::{KnownCommitment, Piece};
+    use crate::model::{KnownCommitment, Piece};
     use rand::thread_rng;
 
     #[test]
@@ -115,16 +122,8 @@ mod tests {
 
         let piece = Piece::<PedersenCommitment>::Friendly {
             rank: Rank::Marshall,
-            move_com: KnownCommitment {
-                value: vm,
-                randomness: rm,
-                commitment: cm,
-            },
-            rank_com: KnownCommitment {
-                value: vr,
-                randomness: rr,
-                commitment: cr,
-            },
+            move_com: KnownCommitment::new(vm, rm, cm),
+            rank_com: KnownCommitment::new(vr, rr, cr),
         };
 
         let mut conn = MockProtocolConnection::new();

@@ -23,15 +23,15 @@ impl ProtocolConnectionImpl {
         Ok(ProtocolConnectionImpl { stream })
     }
 
-    pub fn reader(&self) -> Result<impl BufRead> {
+    fn reader(&self) -> Result<impl BufRead> {
         Ok(BufReader::new(self.stream.try_clone()?).take(MAX_READ_LENGTH))
     }
 
-    pub fn writer(&self) -> Result<impl Write> {
+    fn writer(&self) -> Result<impl Write> {
         Ok(BufWriter::new(self.stream.try_clone()?))
     }
 
-    pub fn read_object<'a, T>(&mut self, buf: &'a mut String) -> T
+    fn read_object<'a, T>(&mut self, buf: &'a mut String) -> T
     where
         T: Deserialize<'a>,
     {
@@ -42,7 +42,7 @@ impl ProtocolConnectionImpl {
         serde_json::from_str(buf).unwrap()
     }
 
-    pub fn write_object<T: Serialize>(&mut self, value: T) {
+    fn write_object<T: Serialize>(&mut self, value: T) {
         let bytes = serde_json::to_vec(&value).unwrap();
         let mut writer = self.writer().unwrap();
         writer.write_all(&bytes).unwrap();

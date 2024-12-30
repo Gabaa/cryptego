@@ -1,10 +1,11 @@
 mod common;
 
-use crate::common::connection::LocalProtocolConnection;
-use crate::common::DEFAULT_PIECE_SETUP;
-use stratego_p2p_core::commitment::pedersen::PedersenCommitment;
-use stratego_p2p_core::protocol::setup::{setup, SetupOutput};
-use stratego_p2p_core::protocol::Piece;
+use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
+use stratego_p2p_core::{
+    commitment::pedersen::PedersenCommitment,
+    model::Piece,
+    protocol::setup::{setup, SetupOutput},
+};
 
 #[test]
 fn setup_works() {

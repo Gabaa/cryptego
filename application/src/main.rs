@@ -1,4 +1,5 @@
 mod conn;
+mod state;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -47,42 +48,6 @@ fn host() -> Result<conn::ProtocolConnectionImpl> {
     println!("Connected to {}", addr);
     conn::ProtocolConnectionImpl::new(stream)
 }
-
-// pub fn perform_move<CS: CommitmentScheme>(
-//     pieces: &HashMap<Position, Piece<CS>>,
-//     origin: Position,
-//     destination: Position,
-// ) -> Result<MoveResult<CS>, PlayError> {
-//     match (pieces.get(&origin), pieces.get(&destination)) {
-//         (None, _) => Err(PlayError::NoPieceAtOrigin),
-//         (Some(Piece::Enemy { .. }), _) => Err(PlayError::EnemyPieceMoved),
-//         (
-//             Some(Piece::Friendly {
-//                 rank: Rank::Flag | Rank::Bomb,
-//                 ..
-//             }),
-//             _,
-//         ) => Err(PlayError::ImmobilePieceMoved),
-//         (
-//             Some(Piece::Friendly {
-//                 rank,
-//                 move_com,
-//                 rank_com,
-//             }),
-//             None,
-//         ) => {
-//             // TODO
-//             // let x = pieces.remove(&origin).ok_or(PlayError::NoPieceAtOrigin)?;
-//             //
-//             // match pieces.insert(destination, x) {
-//             //     None => Ok(()),
-//             //     Some(_) => Ok(()),
-//             // }
-//
-//             Err(PlayError::ImmobilePieceMoved)
-//         }
-//     }
-// }
 
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [

@@ -9,7 +9,7 @@ use stratego_p2p_core::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
     },
-    protocol::setup::setup,
+    protocol::{setup::SetupProtocolImpl, SetupProtocol},
 };
 
 #[derive(Parser, Debug)]
@@ -29,7 +29,7 @@ fn main() -> Result<()> {
     };
 
     println!("Performing setup. starting_player={}", starting_player);
-    let setup_output = setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
+    let setup_output = SetupProtocolImpl::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
     let state = GameState::new(conn, setup_output);
 

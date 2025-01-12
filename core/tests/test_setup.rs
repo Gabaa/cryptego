@@ -5,14 +5,17 @@ use crate::common::DEFAULT_PIECE_SETUP;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
 use std::iter::repeat_with;
-use stratego_p2p_core::commitment::pedersen::{
-    Commitment, ParameterSet, PedersenCommitment, Randomness, Value,
-};
-use stratego_p2p_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 use stratego_p2p_core::conn::ProtocolConnection;
 use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealInnerValues;
 use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
-use stratego_p2p_core::protocol::setup::{setup, SetupError};
+use stratego_p2p_core::{
+    commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
+    protocol::{setup::SetupProtocolImpl, SetupError},
+};
+use stratego_p2p_core::{
+    commitment::{AdditiveCommitmentScheme, CommitmentScheme},
+    protocol::SetupProtocol,
+};
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
@@ -59,7 +62,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
@@ -118,7 +121,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 

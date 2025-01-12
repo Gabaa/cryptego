@@ -1,57 +1,55 @@
-use std::{collections::HashMap, error::Error, iter::zip};
-use strum::{Display, IntoEnumIterator};
+use std::{collections::HashMap, iter::zip};
+use strum::IntoEnumIterator;
 
 use crate::{
     commitment::AdditiveCommitmentScheme,
     conn::ProtocolConnection,
-    model::{KnownCommitment, Piece, Position, Rank},
+    model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::poscv::{
         prove_shuffled_commitment_values, verify_shuffled_commitment_values, ProofInput, VerifyInfo,
     },
 };
 
-#[derive(Debug)]
-pub struct SetupOutput<CS: AdditiveCommitmentScheme> {
-    pub pp: CS::PublicParameters,
-    pub opponent_pp: CS::PublicParameters,
-    pub piece_map: HashMap<Position, Piece<CS>>,
-}
+use super::{SetupError, SetupOutput, SetupProtocol};
 
-/// Perform setup procedure.
-pub fn setup<CS: AdditiveCommitmentScheme>(
-    conn: &mut impl ProtocolConnection<CS>,
-    starting_player: bool,
-    ranks: &[Rank; 40],
-) -> Result<SetupOutput<CS>, SetupError> {
-    if !ready_for_setup(ranks) {
-        return Err(SetupError::NotAllPiecesHaveBeenPlaced);
-    }
+pub struct SetupProtocolImpl {}
 
-    let friendly_pieces;
-    let pp;
-    let opponent_pieces;
-    let opponent_pp;
-    if starting_player {
-        (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
-        (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
-    } else {
-        (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
-        (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
-    }
+impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> for SetupProtocolImpl {
+    fn setup(
+        conn: &mut impl ProtocolConnection<CS>,
+        starting_player: bool,
+        ranks: &[Rank; 40],
+    ) -> Result<SetupOutput<CS>, SetupError> {
+        if !ready_for_setup(ranks) {
+            return Err(SetupError::NotAllPiecesHaveBeenPlaced);
+        }
 
-    let mut piece_map = HashMap::with_capacity(80);
-    for (i, piece) in friendly_pieces.into_iter().enumerate() {
-        piece_map.insert(index_to_position(i, starting_player), piece);
-    }
-    for (i, piece) in opponent_pieces.into_iter().enumerate() {
-        piece_map.insert(index_to_position(i, !starting_player), piece);
-    }
+        let friendly_pieces;
+        let pp;
+        let opponent_pieces;
+        let opponent_pp;
+        if starting_player {
+            (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
+            (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
+        } else {
+            (opponent_pp, opponent_pieces) = receive_and_verify_setup(conn)?;
+            (pp, friendly_pieces) = send_and_prove_setup(conn, ranks)?;
+        }
 
-    Ok(SetupOutput {
-        pp,
-        opponent_pp,
-        piece_map,
-    })
+        let mut piece_map = HashMap::with_capacity(80);
+        for (i, piece) in friendly_pieces.into_iter().enumerate() {
+            piece_map.insert(index_to_position(i, starting_player), piece);
+        }
+        for (i, piece) in opponent_pieces.into_iter().enumerate() {
+            piece_map.insert(index_to_position(i, !starting_player), piece);
+        }
+
+        Ok(SetupOutput {
+            pp,
+            opponent_pp,
+            piece_map,
+        })
+    }
 }
 
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
@@ -107,10 +105,12 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     Ok((
         pp,
         zip(ranks, zip(known_rank_commitments, known_move_commitments))
-            .map(|(&rank, (rank_com, move_com))| Piece::Friendly {
-                rank,
-                move_com,
-                rank_com,
+            .map(|(&rank, (rank_com, move_com))| {
+                Piece::Friendly(FriendlyPiece {
+                    rank,
+                    move_com,
+                    rank_com,
+                })
             })
             .collect(),
     ))
@@ -175,102 +175,15 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
     Ok((
         pp,
         zip(rank_commitments, move_commitments)
-            .map(|(rank_com, move_com)| Piece::Enemy { move_com, rank_com })
+            .map(|(rank_com, move_com)| Piece::Enemy(EnemyPiece { move_com, rank_com }))
             .collect(),
     ))
 }
 
 fn index_to_position(index: usize, starting_player: bool) -> Position {
     if starting_player {
-        (index % 10, index / 10)
+        Position(index % 10, index / 10)
     } else {
-        (9 - (index % 10), 9 - (index / 10))
+        Position(9 - (index % 10), 9 - (index / 10))
     }
-}
-
-#[derive(Debug, Display)]
-pub enum SetupError {
-    TooManyFriendlyWithRank(Rank),
-    TooManyEnemyWithRank(Rank),
-    OutsideStartingArea(Position),
-    NotAllPiecesHaveBeenPlaced,
-    CommitmentSchemeParametersInvalid,
-    MultiplePiecesInSamePosition(Position),
-    InvalidPermutationAndBlinding,
-    OpenFailed,
-    CommitmentContainsInvalidRank,
-    WrongNumberOfUniqueValues,
-    MissingExpectedValue,
-    UnexpectedNumberOfValues,
-}
-
-impl Error for SetupError {}
-
-#[cfg(test)]
-mod tests {
-    // use super::*;
-    // use crate::commitment::pedersen::PedersenCommitment;
-    // use crate::model::Rank::{Bomb, Marshall, Miner, Spy};
-    //
-    // #[test]
-    // fn add_piece() {
-    //     let mut state = SetupState::<PedersenCommitment>::new(true);
-    //     assert!(state.pieces.iter().all(|p| p.is_none()));
-    //
-    //     assert!(state.add_piece((0, 0), Bomb).is_ok());
-    //     assert!(matches!(state.pieces[0], Some(Bomb)));
-    //
-    //     assert!(state.add_piece((1, 2), Marshall).is_ok());
-    //     assert!(matches!(state.pieces[21], Some(Marshall)));
-    // }
-    //
-    // #[test]
-    // fn add_piece_overwrite() {
-    //     let mut state = SetupState::<PedersenCommitment>::new(true);
-    //     assert!(state.pieces.iter().all(|p| p.is_none()));
-    //
-    //     assert!(matches!(state.add_piece((1, 2), Miner), Ok(())));
-    //     assert!(matches!(state.pieces[21], Some(Miner)));
-    //
-    //     assert!(matches!(state.add_piece((1, 2), Spy), Ok(())));
-    //     assert!(matches!(state.pieces[21], Some(Spy)));
-    // }
-    //
-    // #[test]
-    // fn add_piece_too_many() {
-    //     let mut state = SetupState::<PedersenCommitment>::new(true);
-    //     assert!(state.pieces.iter().all(|p| p.is_none()));
-    //
-    //     assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
-    //
-    //     assert!(matches!(
-    //         state.add_piece((3, 3), Marshall),
-    //         Err(SetupError::TooManyFriendlyWithRank(Marshall))
-    //     ));
-    // }
-    //
-    // #[test]
-    // fn add_piece_not_too_many_in_same_position() {
-    //     let mut state = SetupState::<PedersenCommitment>::new(true);
-    //     assert!(state.pieces.iter().all(|p| p.is_none()));
-    //
-    //     assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
-    //
-    //     assert!(matches!(state.add_piece((1, 2), Marshall), Ok(())));
-    // }
-    //
-    // #[test]
-    // fn add_piece_on_opponents_side() {
-    //     let mut state = SetupState::<PedersenCommitment>::new(true);
-    //     assert!(matches!(
-    //         state.add_piece((9, 9), Marshall),
-    //         Err(SetupError::OutsideStartingArea((9, 9)))
-    //     ));
-    //
-    //     let mut state = SetupState::<PedersenCommitment>::new(false);
-    //     assert!(matches!(
-    //         state.add_piece((0, 0), Marshall),
-    //         Err(SetupError::OutsideStartingArea((0, 0)))
-    //     ));
-    // }
 }

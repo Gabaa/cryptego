@@ -2,11 +2,12 @@
 
 use crate::{
     commitment::AdditiveCommitmentScheme, conn::ProtocolConnection, model::KnownCommitment,
-    protocol::setup::SetupError,
 };
 use rand::prelude::{thread_rng, SliceRandom};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, iter::zip};
+
+use super::SetupError;
 
 pub const PROOF_ITERATION_COUNT: usize = 20;
 
@@ -123,8 +124,8 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
 
         match choice {
             VerifierChoice::RevealPermutationAndBlinding => {
-                // TODO: check that the permutation is valid
                 let permutation = conn.recv_permutation();
+                validate_permutation(&permutation)?;
                 let blinding_random_values = conn.recv_randomness();
 
                 let zero = CS::Value::from(false);
@@ -220,4 +221,14 @@ fn random_choice() -> VerifierChoice {
     ]
     .choose(&mut thread_rng())
     .unwrap()
+}
+
+fn validate_permutation(permutation: &[usize]) -> Result<(), SetupError> {
+    for i in 0..permutation.len() {
+        if !permutation.contains(&i) {
+            return Err(SetupError::InvalidPermutation);
+        }
+    }
+
+    Ok(())
 }

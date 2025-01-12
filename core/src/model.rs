@@ -1,10 +1,41 @@
-use std::cmp::Ordering;
+use std::{cmp::Ordering, ops::Add};
 
 use strum::{Display, EnumIter};
 
 use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 
-pub type Position = (usize, usize);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Position(pub usize, pub usize);
+
+impl Position {
+    pub fn manhattan_distance(&self, other: &Self) -> usize {
+        let dx = if self.0 < other.0 {
+            other.0 - self.0
+        } else {
+            self.0 - other.0
+        };
+        let dy = if self.1 < other.1 {
+            other.1 - self.1
+        } else {
+            self.1 - other.1
+        };
+        dx + dy
+    }
+}
+
+impl From<(usize, usize)> for Position {
+    fn from(value: (usize, usize)) -> Self {
+        Position(value.0, value.1)
+    }
+}
+
+impl Add<(usize, usize)> for Position {
+    type Output = Position;
+
+    fn add(self, rhs: (usize, usize)) -> Self::Output {
+        Position(self.0 + rhs.0, self.1 + rhs.1)
+    }
+}
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
 pub enum Rank {
@@ -122,15 +153,39 @@ impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
 
 #[derive(Debug)]
 pub enum Piece<CS: CommitmentScheme> {
-    Friendly {
+    Friendly(FriendlyPiece<CS>),
+    Enemy(EnemyPiece<CS>),
+}
+
+impl<CS: CommitmentScheme> Piece<CS> {
+    pub fn new_friendly(
         rank: Rank,
         move_com: KnownCommitment<CS>,
         rank_com: KnownCommitment<CS>,
-    },
-    Enemy {
-        move_com: CS::Commitment,
-        rank_com: CS::Commitment,
-    },
+    ) -> Piece<CS> {
+        Piece::Friendly(FriendlyPiece {
+            rank,
+            move_com,
+            rank_com,
+        })
+    }
+
+    pub fn new_enemy(move_com: CS::Commitment, rank_com: CS::Commitment) -> Piece<CS> {
+        Piece::Enemy(EnemyPiece { move_com, rank_com })
+    }
+}
+
+#[derive(Debug)]
+pub struct FriendlyPiece<CS: CommitmentScheme> {
+    pub rank: Rank,
+    pub move_com: KnownCommitment<CS>,
+    pub rank_com: KnownCommitment<CS>,
+}
+
+#[derive(Debug)]
+pub struct EnemyPiece<CS: CommitmentScheme> {
+    pub move_com: CS::Commitment,
+    pub rank_com: CS::Commitment,
 }
 
 #[cfg(test)]

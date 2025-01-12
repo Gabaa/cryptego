@@ -3,16 +3,20 @@ mod common;
 use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
 use stratego_p2p_core::{
     commitment::pedersen::PedersenCommitment,
-    model::Piece,
-    protocol::setup::{setup, SetupOutput},
+    model::{EnemyPiece, FriendlyPiece, Piece},
+    protocol::{setup::SetupProtocolImpl, SetupOutput, SetupProtocol},
 };
 
 #[test]
 fn setup_works() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP)
+    });
+    let handle2 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP)
+    });
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -43,14 +47,14 @@ fn check_consistent_setup(
     // Check that pieces have correct types for both setups.
     for x in 0..10 {
         for y in 0..4 {
-            let piece = pieces1.get(&(x, y));
+            let piece = pieces1.get(&(x, y).into());
             assert!(matches!(piece, Some(Piece::Friendly { .. })));
-            let opposite_piece = pieces1.get(&(9 - x, 9 - y));
+            let opposite_piece = pieces1.get(&(9 - x, 9 - y).into());
             assert!(matches!(opposite_piece, Some(Piece::Enemy { .. })));
 
-            let piece = pieces2.get(&(x, y));
+            let piece = pieces2.get(&(x, y).into());
             assert!(matches!(piece, Some(Piece::Enemy { .. })));
-            let opposite_piece = pieces2.get(&(9 - x, 9 - y));
+            let opposite_piece = pieces2.get(&(9 - x, 9 - y).into());
             assert!(matches!(opposite_piece, Some(Piece::Friendly { .. })));
         }
     }
@@ -71,26 +75,26 @@ fn check_pieces_match_across_clients(
 
     match (piece1, piece2) {
         (
-            Piece::Friendly {
+            Piece::Friendly(FriendlyPiece {
                 move_com: cmf,
                 rank_com: crf,
                 ..
-            },
-            Piece::Enemy {
+            }),
+            Piece::Enemy(EnemyPiece {
                 move_com: cme,
                 rank_com: cre,
-            },
+            }),
         )
         | (
-            Piece::Enemy {
+            Piece::Enemy(EnemyPiece {
                 move_com: cme,
                 rank_com: cre,
-            },
-            Piece::Friendly {
+            }),
+            Piece::Friendly(FriendlyPiece {
                 move_com: cmf,
                 rank_com: crf,
                 ..
-            },
+            }),
         ) => {
             assert_eq!(cmf.commitment(), cme);
             assert_eq!(crf.commitment(), cre);
@@ -103,8 +107,12 @@ fn check_pieces_match_across_clients(
 fn two_starting_players_fail() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&mut conn2, true, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP)
+    });
+    let handle2 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn2, true, &DEFAULT_PIECE_SETUP)
+    });
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -118,8 +126,12 @@ fn two_starting_players_fail() {
 fn two_non_starting_players_fail() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || setup(&mut conn1, false, &DEFAULT_PIECE_SETUP));
-    let handle2 = std::thread::spawn(move || setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP)
+    });
+    let handle2 = std::thread::spawn(move || {
+        SetupProtocolImpl::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP)
+    });
 
     let res1 = handle1.join();
     let res2 = handle2.join();

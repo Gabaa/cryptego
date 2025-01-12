@@ -5,7 +5,7 @@ use stratego_p2p_core::{
     commitment::pedersen::{ParameterSet, PedersenCommitment},
     conn::ProtocolConnection,
     model::{Piece, Position},
-    protocol::setup::SetupOutput,
+    protocol::SetupOutput,
 };
 
 #[derive(Debug)]

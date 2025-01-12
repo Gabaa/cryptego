@@ -14,6 +14,7 @@ use stratego_p2p_core::{
 /// Maximum read per
 pub const MAX_READ_LENGTH: u64 = 8192;
 
+#[derive(Debug)]
 pub struct ProtocolConnectionImpl {
     stream: TcpStream,
 }

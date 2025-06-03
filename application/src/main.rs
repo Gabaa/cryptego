@@ -1,8 +1,11 @@
 mod conn;
+mod eventhandler;
 mod state;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use eventhandler::GameEventHandler;
+use ggez::{event, ContextBuilder};
 use state::GameState;
 use stratego_p2p_core::{
     model::Rank::{
@@ -31,11 +34,12 @@ fn main() -> Result<()> {
     println!("Performing setup. starting_player={}", starting_player);
     let setup_output = SetupProtocolImpl::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
+    let (mut ctx, event_loop) = ContextBuilder::new("stratego-p2p", "Gabaa").build()?;
+
     let state = GameState::new(conn, setup_output);
+    let event_handler = GameEventHandler::new(state, &mut ctx);
 
-    println!("{:?}", state);
-
-    Ok(())
+    event::run(ctx, event_loop, event_handler);
 }
 
 fn connect_to_host(addr: String) -> Result<conn::ProtocolConnectionImpl> {

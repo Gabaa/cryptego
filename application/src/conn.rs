@@ -47,7 +47,7 @@ impl ProtocolConnectionImpl {
         let bytes = serde_json::to_vec(&value).unwrap();
         let mut writer = self.writer().unwrap();
         writer.write_all(&bytes).unwrap();
-        writer.write_all(&[b'\n']).unwrap();
+        writer.write_all(b"\n").unwrap();
     }
 }
 

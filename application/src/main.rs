@@ -31,7 +31,7 @@ fn main() -> Result<()> {
         None => host()?,
     };
 
-    println!("Performing setup. starting_player={}", starting_player);
+    println!("Performing setup. starting_player={starting_player}");
     let setup_output = SetupProtocolImpl::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
     let (mut ctx, event_loop) = ContextBuilder::new("stratego-p2p", "Gabaa").build()?;
@@ -44,7 +44,7 @@ fn main() -> Result<()> {
 
 fn connect_to_host(addr: String) -> Result<conn::ProtocolConnectionImpl> {
     let stream = std::net::TcpStream::connect(&addr)?;
-    println!("Connected to {}", addr);
+    println!("Connected to {addr}");
     conn::ProtocolConnectionImpl::new(stream)
 }
 
@@ -52,7 +52,7 @@ fn host() -> Result<conn::ProtocolConnectionImpl> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     println!("Listening on {}", listener.local_addr()?);
     let (stream, addr) = listener.accept()?;
-    println!("Connected to {}", addr);
+    println!("Connected to {addr}");
     conn::ProtocolConnectionImpl::new(stream)
 }
 

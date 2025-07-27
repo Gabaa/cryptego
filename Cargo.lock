@@ -2859,10 +2859,10 @@ name = "stratego-p2p"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ciborium",
  "clap",
  "ggez",
  "serde",
- "serde_json",
  "stratego-p2p-core",
 ]
 

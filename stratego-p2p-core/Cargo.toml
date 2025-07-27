@@ -4,17 +4,15 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-rand = "0.8"
-strum = { version = "0.26", features = ["derive"] }
+rand = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+strum = { workspace = true, features = ["derive"] }
 
-# For Pedersen commitments
-p256 = { version = "0.13", features = ["serde", "expose-field"] }
-
-serde = { version = "1.0", features = ["derive"] }
+p256 = { workspace = true, features = ["serde", "expose-field"] }
 
 [dev-dependencies]
-mockall = "0.13"
-criterion = "0.5"
+mockall = { workspace = true }
+criterion = { workspace = true }
 
 [[bench]]
 name = "pedersen_benchmark"

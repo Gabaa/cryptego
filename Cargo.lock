@@ -2862,6 +2862,7 @@ dependencies = [
  "ciborium",
  "clap",
  "ggez",
+ "rand 0.8.5",
  "serde",
  "stratego-p2p-core",
 ]

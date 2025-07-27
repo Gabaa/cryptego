@@ -6,8 +6,12 @@ edition = "2021"
 [dependencies]
 stratego-p2p-core = { path = "../stratego-p2p-core" }
 
-anyhow = "1.0.95"
-clap = { version = "4.5.23", features = ["derive"] }
-serde = "1.0"
-ciborium = "0.2.2"
-ggez = "0.9"
+anyhow = { workspace = true }
+serde = { workspace = true }
+ciborium = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+
+ggez = { workspace = true }
+
+[dev-dependencies]
+rand = { workspace = true }

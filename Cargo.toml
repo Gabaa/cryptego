@@ -1,3 +1,23 @@
 [workspace]
 members = ["stratego-p2p-core", "stratego-p2p"]
 resolver = "2"
+
+[workspace.dependencies]
+rand = "0.8"
+strum = "0.26.3"
+clap = "4.5.23"
+anyhow = "1.0"
+
+# Serialization
+serde = "1.0"
+ciborium = "0.2.2"
+
+# Cryptography
+p256 = "0.13"
+
+# Game framework
+ggez = "0.9.3"
+
+# Test
+mockall = "0.13"
+criterion = "0.5"

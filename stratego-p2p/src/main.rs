@@ -23,6 +23,7 @@ struct Args {
 }
 
 fn main() -> Result<()> {
+    // TODO: Move connection and setup into the game state/event handler.
     let args = Args::parse();
 
     let starting_player = args.addr.is_none();

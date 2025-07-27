@@ -12,6 +12,7 @@ ciborium = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 
 ggez = { workspace = true }
+ggegui = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }

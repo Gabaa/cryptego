@@ -17,6 +17,7 @@ p256 = "0.13"
 
 # Game framework
 ggez = "0.9.3"
+ggegui = "0.4.0"
 
 # Test
 mockall = "0.13"

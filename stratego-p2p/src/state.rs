@@ -1,14 +1,16 @@
+use crate::conn::ProtocolConnectionImpl;
+
+use std::net::TcpListener;
 use std::{
     cmp::Ordering::{Equal, Greater, Less},
     collections::HashMap,
 };
 
-use anyhow::{anyhow, bail, ensure, Result};
+use anyhow::{bail, ensure, Result};
 use stratego_p2p_core::{
     commitment::pedersen::{ParameterSet, PedersenCommitment},
-    conn::ProtocolConnection,
     model::{Piece, Position, Rank},
-    protocol::{play::PlayProtocolImpl, PlayProtocol, SetupOutput},
+    protocol::SetupOutput,
 };
 
 const LAKE_POSITIONS: [Position; 8] = [
@@ -30,15 +32,18 @@ enum Direction {
 }
 
 #[derive(Debug)]
-pub struct GameState<Conn: ProtocolConnection<PedersenCommitment>> {
+pub struct GameState {
     pp: ParameterSet,
     opponent_pp: ParameterSet,
     piece_map: HashMap<Position, Piece<PedersenCommitment>>,
-    conn: Conn,
+    conn: ProtocolConnectionImpl,
 }
 
-impl<Conn: ProtocolConnection<PedersenCommitment>> GameState<Conn> {
-    pub fn new(conn: Conn, setup_output: SetupOutput<PedersenCommitment>) -> Self {
+impl GameState {
+    pub fn new(
+        conn: ProtocolConnectionImpl,
+        setup_output: SetupOutput<PedersenCommitment>,
+    ) -> Self {
         Self {
             pp: setup_output.pp,
             opponent_pp: setup_output.opponent_pp,
@@ -48,6 +53,8 @@ impl<Conn: ProtocolConnection<PedersenCommitment>> GameState<Conn> {
     }
 
     pub fn perform_move(&mut self, origin: Position, destination: Position) -> Result<()> {
+        todo!()
+        /*
         match (
             self.piece_map.get(&origin),
             self.piece_map.get(&destination),
@@ -82,6 +89,7 @@ impl<Conn: ProtocolConnection<PedersenCommitment>> GameState<Conn> {
                 todo!()
             }
         }
+        */
     }
 
     fn check_move_legality(

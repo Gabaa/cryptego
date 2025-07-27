@@ -4,17 +4,18 @@
 //!
 //! https://link.springer.com/chapter/10.1007/3-540-46766-1_9
 
-use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
-use crate::model::Rank;
-use elliptic_curve::bigint::U256;
-use elliptic_curve::group::prime::PrimeCurveAffine;
-use elliptic_curve::{Field, Group};
-use p256::{elliptic_curve::Curve, AffinePoint};
-use p256::{NistP256, ProjectivePoint, Scalar};
-use rand::{thread_rng, RngCore};
-use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use std::ops::{Add, Sub};
+
+use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
+use crate::model::Rank;
+
+use p256::{
+    elliptic_curve::{bigint::U256, group::prime::PrimeCurveAffine, Curve, Field, Group},
+    AffinePoint, NistP256, ProjectivePoint, Scalar,
+};
+use rand::{thread_rng, RngCore};
+use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 
 #[derive(Default, Debug)]

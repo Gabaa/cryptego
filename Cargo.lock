@@ -2871,7 +2871,6 @@ name = "stratego-p2p-core"
 version = "0.1.0"
 dependencies = [
  "criterion",
- "elliptic-curve",
  "mockall",
  "p256",
  "rand 0.8.5",

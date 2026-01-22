@@ -806,6 +806,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "cryptego"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ciborium",
+ "clap",
+ "cryptego-core",
+ "ggegui",
+ "ggez",
+ "rand 0.8.5",
+ "serde",
+]
+
+[[package]]
+name = "cryptego-core"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "mockall",
+ "p256",
+ "rand 0.8.5",
+ "serde",
+ "strum",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2906,32 +2932,6 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
-
-[[package]]
-name = "stratego-p2p"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ciborium",
- "clap",
- "ggegui",
- "ggez",
- "rand 0.8.5",
- "serde",
- "stratego-p2p-core",
-]
-
-[[package]]
-name = "stratego-p2p-core"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "mockall",
- "p256",
- "rand 0.8.5",
- "serde",
- "strum",
-]
 
 [[package]]
 name = "strict-num"

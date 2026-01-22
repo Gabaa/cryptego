@@ -1,5 +1,5 @@
 [workspace]
-members = ["stratego-p2p-core", "stratego-p2p"]
+members = ["cryptego-core", "cryptego"]
 resolver = "2"
 
 [workspace.dependencies]

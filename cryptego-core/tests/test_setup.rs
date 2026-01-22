@@ -5,14 +5,14 @@ use crate::common::DEFAULT_PIECE_SETUP;
 use rand::prelude::SliceRandom;
 use rand::thread_rng;
 use std::iter::repeat_with;
-use stratego_p2p_core::conn::ProtocolConnection;
-use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealInnerValues;
-use stratego_p2p_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
-use stratego_p2p_core::{
+use cryptego_core::conn::ProtocolConnection;
+use cryptego_core::protocol::poscv::VerifierChoice::RevealInnerValues;
+use cryptego_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
+use cryptego_core::{
     commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
     protocol::{setup::SetupProtocolImpl, SetupError},
 };
-use stratego_p2p_core::{
+use cryptego_core::{
     commitment::{AdditiveCommitmentScheme, CommitmentScheme},
     protocol::SetupProtocol,
 };

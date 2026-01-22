@@ -1,4 +1,4 @@
-# stratego-p2p
+# cryptego
 
 A peer-to-peer implementation of Stratego that uses commitment schemes to keep pieces secret, while still being able to
 detect whether the other player is cheating.

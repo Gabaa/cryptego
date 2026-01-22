@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{bail, ensure, Result};
-use stratego_p2p_core::{
+use cryptego_core::{
     commitment::pedersen::{ParameterSet, PedersenCommitment},
     model::{Piece, Position, Rank},
     protocol::SetupOutput,

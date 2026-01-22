@@ -5,12 +5,12 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use serde::{de::DeserializeOwned, Serialize};
-use stratego_p2p_core::{
+use cryptego_core::{
     commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
     conn::ProtocolConnection,
     protocol::poscv::VerifierChoice,
 };
+use serde::{de::DeserializeOwned, Serialize};
 
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;

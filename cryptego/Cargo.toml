@@ -1,10 +1,10 @@
 [package]
-name = "stratego-p2p"
+name = "cryptego"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-stratego-p2p-core = { path = "../stratego-p2p-core" }
+cryptego-core = { path = "../cryptego-core" }
 
 anyhow = { workspace = true }
 serde = { workspace = true }

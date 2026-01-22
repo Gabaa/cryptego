@@ -1,7 +1,7 @@
 mod common;
 
 use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
-use stratego_p2p_core::{
+use cryptego_core::{
     commitment::pedersen::PedersenCommitment,
     model::{EnemyPiece, FriendlyPiece, Piece},
     protocol::{setup::SetupProtocolImpl, SetupOutput, SetupProtocol},

@@ -4,9 +4,10 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-cryptego-core = { path = "../cryptego-core" }
+cryptego-core = { workspace = true }
 
 anyhow = { workspace = true }
+thiserror = { workspace = true }
 serde = { workspace = true }
 ciborium = { workspace = true }
 clap = { workspace = true, features = ["derive"] }

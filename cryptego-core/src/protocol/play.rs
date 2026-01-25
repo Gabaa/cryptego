@@ -53,7 +53,8 @@ pub fn open_move<CS: CommitmentScheme>(
             conn.send_openings(
                 &[piece.move_com.value().clone()],
                 &[piece.move_com.randomness().clone()],
-            );
+            )
+            .unwrap();
             Ok(())
         }
         Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -67,7 +68,7 @@ pub fn recv_move_opening<CS: CommitmentScheme>(
 ) -> Result<bool, PlayError> {
     match piece {
         Piece::Enemy(enemy_piece) => {
-            let (mut values, mut randomness) = conn.recv_openings();
+            let (mut values, mut randomness) = conn.recv_openings().unwrap();
             if values.len() != 1 || randomness.len() != 1 {
                 return Err(PlayError::WrongNumberOfOpenings);
             }
@@ -95,7 +96,8 @@ pub fn open_rank<CS: CommitmentScheme>(
             conn.send_openings(
                 &[piece.rank_com.value().clone()],
                 &[piece.rank_com.randomness().clone()],
-            );
+            )
+            .unwrap();
             Ok(())
         }
         Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -109,7 +111,7 @@ pub fn recv_rank_opening<CS: CommitmentScheme>(
 ) -> Result<Rank, PlayError> {
     match piece {
         Piece::Enemy(enemy_piece) => {
-            let (mut values, mut randomness) = conn.recv_openings();
+            let (mut values, mut randomness) = conn.recv_openings().unwrap();
             if values.len() != 1 || randomness.len() != 1 {
                 return Err(PlayError::WrongNumberOfOpenings);
             }
@@ -154,12 +156,12 @@ mod tests {
 
         let mut conn = MockProtocolConnection::new();
 
-        conn.expect_send_openings().times(1).return_const(());
+        conn.expect_send_openings().times(1).return_const(Ok(()));
         assert!(matches!(open_move(&mut conn, &piece), Ok(())));
 
         conn.checkpoint();
 
-        conn.expect_send_openings().times(1).return_const(());
+        conn.expect_send_openings().times(1).return_const(Ok(()));
         assert!(matches!(open_rank(&mut conn, &piece), Ok(())));
     }
 

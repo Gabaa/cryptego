@@ -62,13 +62,14 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
             .collect();
         let blinded_shuffled_commitments = permute(&blinded_commitments, &permutation);
 
-        conn.send_commitments(&blinded_shuffled_commitments);
-        let choice = conn.recv_choice();
+        conn.send_commitments(&blinded_shuffled_commitments)
+            .unwrap();
+        let choice = conn.recv_choice().unwrap();
 
         match choice {
             VerifierChoice::RevealPermutationAndBlinding => {
-                conn.send_permutation(&permutation);
-                conn.send_randomness(&blinding_random_values);
+                conn.send_permutation(&permutation).unwrap();
+                conn.send_randomness(&blinding_random_values).unwrap();
             }
             VerifierChoice::RevealInnerValues => {
                 let values: Vec<CS::Value> = values.iter().map(|&v| v.clone()).collect();
@@ -79,7 +80,8 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
                         .collect();
                 let shuffled_added_random_values = permute(&added_random_values, &permutation);
 
-                conn.send_openings(&shuffled_values, &shuffled_added_random_values);
+                conn.send_openings(&shuffled_values, &shuffled_added_random_values)
+                    .unwrap();
             }
         }
     }
@@ -116,16 +118,16 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
     } = verify_info;
 
     for _ in 0..PROOF_ITERATION_COUNT {
-        let blinded_shuffled_commitments = conn.recv_commitments();
+        let blinded_shuffled_commitments = conn.recv_commitments().unwrap();
 
         let choice = random_choice();
-        conn.send_choice(choice);
+        conn.send_choice(choice).unwrap();
 
         match choice {
             VerifierChoice::RevealPermutationAndBlinding => {
-                let permutation = conn.recv_permutation();
+                let permutation = conn.recv_permutation().unwrap();
                 validate_permutation(&permutation)?;
-                let blinding_random_values = conn.recv_randomness();
+                let blinding_random_values = conn.recv_randomness().unwrap();
 
                 let zero = CS::Value::from(false);
 
@@ -150,7 +152,7 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
                 }
             }
             VerifierChoice::RevealInnerValues => {
-                let (shuffled_values, shuffled_randomness) = conn.recv_openings();
+                let (shuffled_values, shuffled_randomness) = conn.recv_openings().unwrap();
 
                 let mut counter = HashMap::new();
 

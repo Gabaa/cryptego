@@ -19,7 +19,7 @@ pub trait CommitmentScheme: Debug + Default {
         + TryInto<Rank>
         + TryInto<bool>
         + Add<Output = Self::Value>;
-    type PublicParameters: Clone;
+    type PublicParameters: Clone + Debug;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;
     fn check_public_parameters(pp: &Self::PublicParameters) -> bool;

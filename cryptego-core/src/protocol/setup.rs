@@ -88,7 +88,7 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
     ranks: &[Rank; 40],
 ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
     // Get public parameters
-    let pp = conn.recv_public_parameters();
+    let pp = conn.recv_public_parameters().unwrap();
 
     // Create commitments
     let known_rank_commitments: Vec<KnownCommitment<CS>> =
@@ -104,12 +104,12 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
         .iter()
         .map(|c| c.commitment().clone())
         .collect();
-    conn.send_commitments(&rank_commitments);
+    conn.send_commitments(&rank_commitments).unwrap();
     let move_commitments: Vec<CS::Commitment> = known_move_commitments
         .iter()
         .map(|c| c.commitment().clone())
         .collect();
-    conn.send_commitments(&move_commitments);
+    conn.send_commitments(&move_commitments).unwrap();
 
     // Prove correct rank commitments
     let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
@@ -157,11 +157,11 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
 ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
     // Generate and send public parameters
     let pp = CS::generate_public_parameters(256);
-    conn.send_public_parameters(&pp);
+    conn.send_public_parameters(&pp).unwrap();
 
     // Receive commitments
-    let rank_commitments = conn.recv_commitments();
-    let move_commitments = conn.recv_commitments();
+    let rank_commitments = conn.recv_commitments().unwrap();
+    let move_commitments = conn.recv_commitments().unwrap();
 
     // Verify correct rank commitments
     let mut rank_counts = HashMap::new();

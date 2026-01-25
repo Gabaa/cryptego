@@ -1,19 +1,20 @@
 mod common;
 
-use crate::common::connection::LocalProtocolConnection;
-use crate::common::DEFAULT_PIECE_SETUP;
-use cryptego_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
-use cryptego_core::conn::ProtocolConnection;
-use cryptego_core::protocol::poscv::VerifierChoice::RevealInnerValues;
-use cryptego_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
-use cryptego_core::protocol::setup::SetupError;
 use cryptego_core::{
-    commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
-    protocol::setup::SetupProtocol,
+    commitment::{
+        pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
+        AdditiveCommitmentScheme, CommitmentScheme,
+    },
+    conn::ProtocolConnection,
+    protocol::{
+        poscv::VerifierChoice::{RevealInnerValues, RevealPermutationAndBlinding},
+        setup::{SetupError, SetupProtocol},
+    },
 };
-use rand::prelude::SliceRandom;
-use rand::thread_rng;
+use rand::{prelude::SliceRandom, thread_rng};
 use std::iter::repeat_with;
+
+use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
@@ -22,13 +23,13 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
     let handle = std::thread::spawn(move || {
         let mut conn = conn2;
 
-        let pp = conn.recv_public_parameters();
+        let pp = conn.recv_public_parameters().unwrap();
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send_commitments(&crs);
+        conn.send_commitments(&crs).unwrap();
         let (cms, _) = fake_commitments(&pp);
-        conn.send_commitments(&cms);
+        conn.send_commitments(&cms).unwrap();
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -42,22 +43,22 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
                 .iter()
                 .map(|v| PedersenCommitment::commit(&pp, v))
                 .collect::<(Vec<_>, Vec<_>)>();
-            conn.send_commitments(&faked_commitments);
+            conn.send_commitments(&faked_commitments).unwrap();
 
-            match conn.recv_choice() {
+            match conn.recv_choice().unwrap() {
                 RevealPermutationAndBlinding => {
                     // oh no. just do something.
-                    conn.send_permutation(&(0..40).collect::<Vec<_>>());
-                    conn.send_randomness(&randomness);
+                    conn.send_permutation(&(0..40).collect::<Vec<_>>()).unwrap();
+                    conn.send_randomness(&randomness).unwrap();
                 }
                 RevealInnerValues => {
                     // this is what we prepared for!
-                    conn.send_openings(&faked_values, &randomness);
+                    conn.send_openings(&faked_values, &randomness).unwrap();
                 }
             }
         }
 
-        panic!("we really shouldn't get here without setup failing!");
+        panic!("we really shouldn't get here without setup failing!")
     });
 
     let result = SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
@@ -77,13 +78,13 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
     let handle = std::thread::spawn(move || {
         let mut conn = conn2;
 
-        let pp = conn.recv_public_parameters();
+        let pp = conn.recv_public_parameters().unwrap();
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send_commitments(&crs);
+        conn.send_commitments(&crs).unwrap();
         let (cms, _) = fake_commitments(&pp);
-        conn.send_commitments(&cms);
+        conn.send_commitments(&cms).unwrap();
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -97,13 +98,13 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
             let added_commitments =
                 PedersenCommitment::add_all_commitments(&pp, &crs, &blinding_commitments);
 
-            conn.send_commitments(&added_commitments);
+            conn.send_commitments(&added_commitments).unwrap();
 
-            match conn.recv_choice() {
+            match conn.recv_choice().unwrap() {
                 RevealPermutationAndBlinding => {
                     // this is what we prepared for!
-                    conn.send_permutation(&(0..40).collect::<Vec<_>>());
-                    conn.send_randomness(&blinding_randomness);
+                    conn.send_permutation(&(0..40).collect::<Vec<_>>()).unwrap();
+                    conn.send_randomness(&blinding_randomness).unwrap();
                 }
                 RevealInnerValues => {
                     // oh no. just do something.
@@ -111,7 +112,8 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                         .iter()
                         .map(|r| Value::from(*r as isize as u32))
                         .collect::<Vec<_>>();
-                    conn.send_openings(&faked_values, &blinding_randomness);
+                    conn.send_openings(&faked_values, &blinding_randomness)
+                        .unwrap();
                 }
             }
         }

@@ -1,6 +1,5 @@
 use crate::conn::ProtocolConnectionImpl;
 
-use std::net::TcpListener;
 use std::{
     cmp::Ordering::{Equal, Greater, Less},
     collections::HashMap,
@@ -10,7 +9,7 @@ use anyhow::{bail, ensure, Result};
 use cryptego_core::{
     commitment::pedersen::{ParameterSet, PedersenCommitment},
     model::{Piece, Position, Rank},
-    protocol::SetupOutput,
+    protocol::setup::SetupOutput,
 };
 
 const LAKE_POSITIONS: [Position; 8] = [

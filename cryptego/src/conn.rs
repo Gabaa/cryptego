@@ -1,8 +1,4 @@
-use std::{
-    io::{BufRead, Read, Write},
-    net::TcpStream,
-    time::Duration,
-};
+use std::{io::Read, net::TcpStream, time::Duration};
 
 use anyhow::{Context, Result};
 use cryptego_core::{

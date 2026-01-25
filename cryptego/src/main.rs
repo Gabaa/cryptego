@@ -9,7 +9,7 @@ use cryptego_core::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
     },
-    protocol::{setup::SetupProtocolImpl, SetupProtocol},
+    protocol::setup::SetupProtocol,
 };
 use eventhandler::GameEventHandler;
 use ggez::{event, ContextBuilder};
@@ -33,7 +33,7 @@ fn main() -> Result<()> {
     };
 
     println!("Performing setup. starting_player={starting_player}");
-    let setup_output = SetupProtocolImpl::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
+    let setup_output = SetupProtocol::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
     let (mut ctx, event_loop) = ContextBuilder::new("cryptego", "Gabaa").build()?;
 

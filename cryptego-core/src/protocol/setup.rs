@@ -1,8 +1,8 @@
-use std::{collections::HashMap, iter::zip};
-use strum::IntoEnumIterator;
+use std::{collections::HashMap, error::Error, iter::zip, marker::PhantomData};
+use strum::{Display, IntoEnumIterator};
 
 use crate::{
-    commitment::AdditiveCommitmentScheme,
+    commitment::{AdditiveCommitmentScheme, CommitmentScheme},
     conn::ProtocolConnection,
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::poscv::{
@@ -10,12 +10,12 @@ use crate::{
     },
 };
 
-use super::{SetupError, SetupOutput, SetupProtocol};
+pub struct SetupProtocol<CS> {
+    phantom: PhantomData<CS>,
+}
 
-pub struct SetupProtocolImpl {}
-
-impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> for SetupProtocolImpl {
-    fn setup(
+impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> {
+    pub fn setup(
         conn: &mut impl ProtocolConnection<CS>,
         starting_player: bool,
         ranks: &[Rank; 40],
@@ -51,6 +51,32 @@ impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> for SetupProtocolImpl {
         })
     }
 }
+
+#[derive(Debug)]
+pub struct SetupOutput<CS: CommitmentScheme> {
+    pub pp: CS::PublicParameters,
+    pub opponent_pp: CS::PublicParameters,
+    pub piece_map: HashMap<Position, Piece<CS>>,
+}
+
+#[derive(Debug, Display)]
+pub enum SetupError {
+    TooManyFriendlyWithRank(Rank),
+    TooManyEnemyWithRank(Rank),
+    OutsideStartingArea(Position),
+    NotAllPiecesHaveBeenPlaced,
+    CommitmentSchemeParametersInvalid,
+    MultiplePiecesInSamePosition(Position),
+    InvalidPermutationAndBlinding,
+    OpenFailed,
+    CommitmentContainsInvalidRank,
+    WrongNumberOfUniqueValues,
+    MissingExpectedValue,
+    UnexpectedNumberOfValues,
+    InvalidPermutation,
+}
+
+impl Error for SetupError {}
 
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
     Rank::iter()

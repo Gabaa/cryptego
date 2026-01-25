@@ -1,15 +1,19 @@
+use std::marker::PhantomData;
+
+use strum::Display;
+
 use crate::{
     commitment::CommitmentScheme,
     conn::ProtocolConnection,
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
 };
 
-use super::{MoveOutput, PlayError, PlayOutput, PlayProtocol};
+pub struct PlayProtocol<CS> {
+    phantom: PhantomData<CS>,
+}
 
-pub struct PlayProtocolImpl {}
-
-impl<CS: CommitmentScheme> PlayProtocol<CS> for PlayProtocolImpl {
-    fn perform_move(
+impl<CS: CommitmentScheme> PlayProtocol<CS> {
+    pub fn perform_move(
         conn: &mut impl ProtocolConnection<CS>,
         origin: Position,
         destination: Position,
@@ -19,9 +23,25 @@ impl<CS: CommitmentScheme> PlayProtocol<CS> for PlayProtocolImpl {
         todo!()
     }
 
-    fn receive_move(conn: &mut impl ProtocolConnection<CS>) -> Result<MoveOutput, PlayError> {
+    pub fn receive_move(conn: &mut impl ProtocolConnection<CS>) -> Result<MoveOutput, PlayError> {
         todo!()
     }
+}
+
+pub struct PlayOutput {}
+
+pub struct MoveOutput {}
+
+#[derive(Debug, Display)]
+pub enum PlayError {
+    ImmobilePieceMoved,
+    EnemyPieceMoved,
+    MayNotOpenEnemyCommitment,
+    MayNotReceiveFriendlyCommitmentOpening,
+    WrongNumberOfOpenings,
+    InvalidCommitmentOpening,
+    InvalidMoveCommitmentValue,
+    InvalidRankCommitmentValue,
 }
 
 pub fn open_move<CS: CommitmentScheme>(

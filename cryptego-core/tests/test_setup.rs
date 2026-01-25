@@ -2,20 +2,18 @@ mod common;
 
 use crate::common::connection::LocalProtocolConnection;
 use crate::common::DEFAULT_PIECE_SETUP;
-use rand::prelude::SliceRandom;
-use rand::thread_rng;
-use std::iter::repeat_with;
+use cryptego_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 use cryptego_core::conn::ProtocolConnection;
 use cryptego_core::protocol::poscv::VerifierChoice::RevealInnerValues;
 use cryptego_core::protocol::poscv::VerifierChoice::RevealPermutationAndBlinding;
+use cryptego_core::protocol::setup::SetupError;
 use cryptego_core::{
     commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
-    protocol::{setup::SetupProtocolImpl, SetupError},
+    protocol::setup::SetupProtocol,
 };
-use cryptego_core::{
-    commitment::{AdditiveCommitmentScheme, CommitmentScheme},
-    protocol::SetupProtocol,
-};
+use rand::prelude::SliceRandom;
+use rand::thread_rng;
+use std::iter::repeat_with;
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
@@ -62,7 +60,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() {
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
@@ -121,7 +119,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 

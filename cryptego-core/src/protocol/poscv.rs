@@ -2,12 +2,11 @@
 
 use crate::{
     commitment::AdditiveCommitmentScheme, conn::ProtocolConnection, model::KnownCommitment,
+    protocol::setup::SetupError,
 };
 use rand::prelude::{thread_rng, SliceRandom};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, iter::zip};
-
-use super::SetupError;
 
 pub const PROOF_ITERATION_COUNT: usize = 20;
 

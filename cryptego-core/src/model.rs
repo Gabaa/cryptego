@@ -9,16 +9,8 @@ pub struct Position(pub usize, pub usize);
 
 impl Position {
     pub fn manhattan_distance(&self, other: &Self) -> usize {
-        let dx = if self.0 < other.0 {
-            other.0 - self.0
-        } else {
-            self.0 - other.0
-        };
-        let dy = if self.1 < other.1 {
-            other.1 - self.1
-        } else {
-            self.1 - other.1
-        };
+        let dx = other.0.abs_diff(self.0);
+        let dy = other.1.abs_diff(self.1);
         dx + dy
     }
 }

@@ -1,7 +1,9 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use cryptego_commit::{
+    AdditiveCommitmentScheme, CommitmentScheme,
+    pedersen::{PedersenCommitment, Randomness, Value},
+};
 use rand::thread_rng;
-use cryptego_core::commitment::pedersen::{PedersenCommitment, Randomness, Value};
-use cryptego_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 
 pub fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("generate public parameters", |b| {

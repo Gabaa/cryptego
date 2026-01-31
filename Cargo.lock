@@ -825,6 +825,7 @@ dependencies = [
 name = "cryptego-commit"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "p256",
  "rand 0.8.5",
  "serde",
@@ -834,7 +835,6 @@ dependencies = [
 name = "cryptego-core"
 version = "0.1.0"
 dependencies = [
- "criterion",
  "cryptego-commit",
  "mockall",
  "rand 0.8.5",

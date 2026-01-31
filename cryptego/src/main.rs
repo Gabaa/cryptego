@@ -4,16 +4,16 @@ mod state;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use eventhandler::GameEventHandler;
-use ggez::{event, ContextBuilder};
-use state::GameState;
-use stratego_p2p_core::{
+use cryptego_core::{
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
     },
     protocol::{setup::SetupProtocolImpl, SetupProtocol},
 };
+use eventhandler::GameEventHandler;
+use ggez::{event, ContextBuilder};
+use state::GameState;
 
 #[derive(Parser, Debug)]
 struct Args {
@@ -35,7 +35,7 @@ fn main() -> Result<()> {
     println!("Performing setup. starting_player={starting_player}");
     let setup_output = SetupProtocolImpl::setup(&mut conn, starting_player, &DEFAULT_PIECE_SETUP)?;
 
-    let (mut ctx, event_loop) = ContextBuilder::new("stratego-p2p", "Gabaa").build()?;
+    let (mut ctx, event_loop) = ContextBuilder::new("cryptego", "Gabaa").build()?;
 
     let state = GameState::new(conn, setup_output);
     let event_handler = GameEventHandler::new(state, &mut ctx);

@@ -1,5 +1,5 @@
 [package]
-name = "stratego-p2p-core"
+name = "cryptego-core"
 version = "0.1.0"
 edition = "2021"
 

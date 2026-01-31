@@ -1,7 +1,7 @@
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use rand::thread_rng;
-use stratego_p2p_core::commitment::pedersen::{PedersenCommitment, Randomness, Value};
-use stratego_p2p_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
+use cryptego_core::commitment::pedersen::{PedersenCommitment, Randomness, Value};
+use cryptego_core::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 
 pub fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("generate public parameters", |b| {

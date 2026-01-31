@@ -2,7 +2,10 @@
 
 use crate::{conn::ProtocolConnection, model::KnownCommitment, protocol::setup::SetupError};
 use cryptego_commit::AdditiveCommitmentScheme;
-use rand::prelude::{thread_rng, SliceRandom};
+use rand::{
+    prelude::{thread_rng, SliceRandom},
+    random,
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, iter::zip};
 
@@ -212,12 +215,11 @@ fn permute<T: Clone>(values: &[T], permutation: &[usize]) -> Vec<T> {
 }
 
 fn random_choice() -> VerifierChoice {
-    *[
-        VerifierChoice::RevealPermutationAndBlinding,
-        VerifierChoice::RevealInnerValues,
-    ]
-    .choose(&mut thread_rng())
-    .unwrap()
+    if random() {
+        VerifierChoice::RevealPermutationAndBlinding
+    } else {
+        VerifierChoice::RevealInnerValues
+    }
 }
 
 fn validate_permutation<E: std::error::Error>(permutation: &[usize]) -> Result<(), SetupError<E>> {

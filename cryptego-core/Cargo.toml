@@ -4,16 +4,15 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+cryptego-commit = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }
-
-p256 = { workspace = true, features = ["serde", "expose-field"] }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 mockall = { workspace = true }
-criterion = { workspace = true }
 
-[[bench]]
-name = "pedersen_benchmark"
-harness = false
+[lints.clippy]
+expect_used = "warn"
+unwrap_used = "warn"

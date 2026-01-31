@@ -1,13 +1,13 @@
 //! # Proof of Shuffled Commitment Values
 
-use crate::{
-    commitment::AdditiveCommitmentScheme, conn::ProtocolConnection, model::KnownCommitment,
+use crate::{conn::ProtocolConnection, model::KnownCommitment, protocol::setup::SetupError};
+use cryptego_commit::AdditiveCommitmentScheme;
+use rand::{
+    prelude::{thread_rng, SliceRandom},
+    random,
 };
-use rand::prelude::{thread_rng, SliceRandom};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, iter::zip};
-
-use super::SetupError;
 
 pub const PROOF_ITERATION_COUNT: usize = 20;
 
@@ -39,10 +39,10 @@ impl<'a, CS: AdditiveCommitmentScheme> ProofInput<'a, CS> {
     }
 }
 
-pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
-    conn: &mut impl ProtocolConnection<CS>,
+pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>>(
+    conn: &mut C,
     proof_input: ProofInput<CS>,
-) {
+) -> Result<(), SetupError<C::Error>> {
     let ProofInput {
         pp,
         values,
@@ -63,13 +63,13 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
             .collect();
         let blinded_shuffled_commitments = permute(&blinded_commitments, &permutation);
 
-        conn.send_commitments(&blinded_shuffled_commitments);
-        let choice = conn.recv_choice();
+        conn.send_commitments(&blinded_shuffled_commitments)?;
+        let choice = conn.recv_choice()?;
 
         match choice {
             VerifierChoice::RevealPermutationAndBlinding => {
-                conn.send_permutation(&permutation);
-                conn.send_randomness(&blinding_random_values);
+                conn.send_permutation(&permutation)?;
+                conn.send_randomness(&blinding_random_values)?;
             }
             VerifierChoice::RevealInnerValues => {
                 let values: Vec<CS::Value> = values.iter().map(|&v| v.clone()).collect();
@@ -80,10 +80,12 @@ pub fn prove_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
                         .collect();
                 let shuffled_added_random_values = permute(&added_random_values, &permutation);
 
-                conn.send_openings(&shuffled_values, &shuffled_added_random_values);
+                conn.send_openings(&shuffled_values, &shuffled_added_random_values)?;
             }
         }
     }
+
+    Ok(())
 }
 
 pub struct VerifyInfo<'a, CS: AdditiveCommitmentScheme> {
@@ -106,10 +108,13 @@ impl<'a, CS: AdditiveCommitmentScheme> VerifyInfo<'a, CS> {
     }
 }
 
-pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
-    conn: &mut impl ProtocolConnection<CS>,
+pub fn verify_shuffled_commitment_values<
+    CS: AdditiveCommitmentScheme,
+    C: ProtocolConnection<CS>,
+>(
+    conn: &mut C,
     verify_info: VerifyInfo<CS>,
-) -> Result<(), SetupError> {
+) -> Result<(), SetupError<C::Error>> {
     let VerifyInfo {
         pp,
         commitments,
@@ -117,33 +122,29 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
     } = verify_info;
 
     for _ in 0..PROOF_ITERATION_COUNT {
-        let blinded_shuffled_commitments = conn.recv_commitments();
+        let blinded_shuffled_commitments = conn.recv_commitments()?;
 
         let choice = random_choice();
-        conn.send_choice(choice);
+        conn.send_choice(choice)?;
 
         match choice {
             VerifierChoice::RevealPermutationAndBlinding => {
-                let permutation = conn.recv_permutation();
+                let permutation = conn.recv_permutation()?;
                 validate_permutation(&permutation)?;
-                let blinding_random_values = conn.recv_randomness();
+                let blinding_random_values = conn.recv_randomness()?;
 
                 let zero = CS::Value::from(false);
 
                 for i in 0..40 {
-                    let blinding_random_value = blinding_random_values
-                        .get(i)
-                        .expect("should have 40 values");
+                    let blinding_random_value = &blinding_random_values[i];
 
                     let blinding_commitment =
                         CS::commit_with_randomness(pp, &zero, blinding_random_value);
-                    let commitment = *commitments.get(i).expect("should have 40 commitments");
+                    let commitment = &commitments[i];
 
                     let blinded_commitment =
                         CS::add_commitments(pp, commitment, &blinding_commitment);
-                    let blinded_shuffled_commitment = blinded_shuffled_commitments
-                        .get(*permutation.get(i).unwrap())
-                        .unwrap();
+                    let blinded_shuffled_commitment = &blinded_shuffled_commitments[permutation[i]];
 
                     if blinded_commitment != *blinded_shuffled_commitment {
                         return Err(SetupError::InvalidPermutationAndBlinding);
@@ -151,18 +152,14 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
                 }
             }
             VerifierChoice::RevealInnerValues => {
-                let (shuffled_values, shuffled_randomness) = conn.recv_openings();
+                let (shuffled_values, shuffled_randomness) = conn.recv_openings()?;
 
                 let mut counter = HashMap::new();
 
                 for i in 0..40 {
-                    let value = shuffled_values.get(i).expect("should have 40 values");
-                    let random_value = shuffled_randomness
-                        .get(i)
-                        .expect("should have 40 random values");
-                    let commitment = blinded_shuffled_commitments
-                        .get(i)
-                        .expect("should have 40 commitments");
+                    let value = &shuffled_values[i];
+                    let random_value = &shuffled_randomness[i];
+                    let commitment = &blinded_shuffled_commitments[i];
 
                     if !CS::open(pp, value, random_value, commitment) {
                         return Err(SetupError::OpenFailed);
@@ -193,7 +190,10 @@ pub fn verify_shuffled_commitment_values<CS: AdditiveCommitmentScheme>(
 }
 
 fn make_permutation<const N: usize>() -> [usize; N] {
-    let mut permutation: [usize; N] = (0..N).collect::<Vec<_>>().try_into().unwrap();
+    let mut permutation: [usize; N] = match (0..N).collect::<Vec<_>>().try_into() {
+        Ok(permutation) => permutation,
+        Err(_) => unreachable!(),
+    };
     permutation.shuffle(&mut thread_rng());
     permutation
 }
@@ -215,15 +215,14 @@ fn permute<T: Clone>(values: &[T], permutation: &[usize]) -> Vec<T> {
 }
 
 fn random_choice() -> VerifierChoice {
-    *[
-        VerifierChoice::RevealPermutationAndBlinding,
-        VerifierChoice::RevealInnerValues,
-    ]
-    .choose(&mut thread_rng())
-    .unwrap()
+    if random() {
+        VerifierChoice::RevealPermutationAndBlinding
+    } else {
+        VerifierChoice::RevealInnerValues
+    }
 }
 
-fn validate_permutation(permutation: &[usize]) -> Result<(), SetupError> {
+fn validate_permutation<E: std::error::Error>(permutation: &[usize]) -> Result<(), SetupError<E>> {
     for i in 0..permutation.len() {
         if !permutation.contains(&i) {
             return Err(SetupError::InvalidPermutation);

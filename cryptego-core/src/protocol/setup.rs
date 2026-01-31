@@ -1,8 +1,8 @@
-use std::{collections::HashMap, iter::zip};
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+use std::{collections::HashMap, iter::zip, marker::PhantomData};
 use strum::IntoEnumIterator;
 
 use crate::{
-    commitment::AdditiveCommitmentScheme,
     conn::ProtocolConnection,
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::poscv::{
@@ -10,16 +10,16 @@ use crate::{
     },
 };
 
-use super::{SetupError, SetupOutput, SetupProtocol};
+pub struct SetupProtocol<CS> {
+    phantom: PhantomData<CS>,
+}
 
-pub struct SetupProtocolImpl {}
-
-impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> for SetupProtocolImpl {
-    fn setup(
-        conn: &mut impl ProtocolConnection<CS>,
+impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> {
+    pub fn setup<C: ProtocolConnection<CS>>(
+        conn: &mut C,
         starting_player: bool,
         ranks: &[Rank; 40],
-    ) -> Result<SetupOutput<CS>, SetupError> {
+    ) -> Result<SetupOutput<CS>, SetupError<C::Error>> {
         if !ready_for_setup(ranks) {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
         }
@@ -52,21 +52,64 @@ impl<CS: AdditiveCommitmentScheme> SetupProtocol<CS> for SetupProtocolImpl {
     }
 }
 
+#[derive(Debug)]
+pub struct SetupOutput<CS: CommitmentScheme> {
+    pub pp: CS::PublicParameters,
+    pub opponent_pp: CS::PublicParameters,
+    pub piece_map: HashMap<Position, Piece<CS>>,
+}
+
+#[derive(thiserror::Error, Debug)]
+pub enum SetupError<E: std::error::Error> {
+    #[error("too many friendly pieces with rank")]
+    TooManyFriendlyWithRank(Rank),
+    #[error("too many enemy pieces with rank")]
+    TooManyEnemyWithRank(Rank),
+    #[error("piece placed outside starting area")]
+    OutsideStartingArea(Position),
+    #[error("not all pieces have been placed")]
+    NotAllPiecesHaveBeenPlaced,
+    #[error("commitment scheme parameters are invalid")]
+    CommitmentSchemeParametersInvalid,
+    #[error("multiple pieces at the same position")]
+    MultiplePiecesInSamePosition(Position),
+    #[error("invalid permutation and blinding")]
+    InvalidPermutationAndBlinding,
+    #[error("failed to open commitment")]
+    OpenFailed,
+    #[error("commitment contains an invalid rank")]
+    CommitmentContainsInvalidRank,
+    #[error("wrong number of unique values")]
+    WrongNumberOfUniqueValues,
+    #[error("missing expected value")]
+    MissingExpectedValue,
+    #[error("unexpected number of values")]
+    UnexpectedNumberOfValues,
+    #[error("invalid permutation")]
+    InvalidPermutation,
+    #[error("connection failure")]
+    ConnectionFailure(#[from] E),
+}
+
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {
     Rank::iter()
         .all(|rank| pieces.iter().filter(|&piece| *piece == rank).count() == rank.placement_limit())
 }
 
-fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
-    conn: &mut impl ProtocolConnection<CS>,
+fn send_and_prove_setup<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>>(
+    conn: &mut C,
     ranks: &[Rank; 40],
-) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
+) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<C::Error>> {
     // Get public parameters
-    let pp = conn.recv_public_parameters();
+    let pp = conn.recv_public_parameters()?;
 
     // Create commitments
-    let known_rank_commitments: Vec<KnownCommitment<CS>> =
-        ranks.iter().cloned().map(create_commitment(&pp)).collect();
+    let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
+        .iter()
+        .cloned()
+        .map(|rank| rank as u32)
+        .map(create_commitment(&pp))
+        .collect();
     let known_move_commitments: Vec<KnownCommitment<CS>> = ranks
         .iter()
         .map(|rank| rank.can_move())
@@ -78,20 +121,20 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
         .iter()
         .map(|c| c.commitment().clone())
         .collect();
-    conn.send_commitments(&rank_commitments);
+    conn.send_commitments(&rank_commitments)?;
     let move_commitments: Vec<CS::Commitment> = known_move_commitments
         .iter()
         .map(|c| c.commitment().clone())
         .collect();
-    conn.send_commitments(&move_commitments);
+    conn.send_commitments(&move_commitments)?;
 
     // Prove correct rank commitments
     let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
-    prove_shuffled_commitment_values(conn, rank_proof_input);
+    prove_shuffled_commitment_values(conn, rank_proof_input)?;
 
     // Prove correct move commitments
     let move_proof_input = ProofInput::new(&pp, &known_move_commitments);
-    prove_shuffled_commitment_values(conn, move_proof_input);
+    prove_shuffled_commitment_values(conn, move_proof_input)?;
 
     // Prove move matches rank
     let known_move_rank_commitments: Vec<KnownCommitment<CS>> =
@@ -99,7 +142,7 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme>(
             .map(|(cm, cr)| cm.add(cr, &pp))
             .collect();
     let move_rank_proof_input = ProofInput::new(&pp, &known_move_rank_commitments);
-    prove_shuffled_commitment_values(conn, move_rank_proof_input);
+    prove_shuffled_commitment_values(conn, move_rank_proof_input)?;
 
     // Store pieces
     Ok((
@@ -126,21 +169,21 @@ fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
     }
 }
 
-fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
-    conn: &mut impl ProtocolConnection<CS>,
-) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
+fn receive_and_verify_setup<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>>(
+    conn: &mut C,
+) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<C::Error>> {
     // Generate and send public parameters
     let pp = CS::generate_public_parameters(256);
-    conn.send_public_parameters(&pp);
+    conn.send_public_parameters(&pp)?;
 
     // Receive commitments
-    let rank_commitments = conn.recv_commitments();
-    let move_commitments = conn.recv_commitments();
+    let rank_commitments = conn.recv_commitments()?;
+    let move_commitments = conn.recv_commitments()?;
 
     // Verify correct rank commitments
     let mut rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank);
+        let val = CS::Value::from(rank as u32);
         rank_counts.insert(val, rank.placement_limit());
     });
     let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
@@ -161,7 +204,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme>(
         .collect();
     let mut move_rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank) + CS::Value::from(rank.can_move());
+        let val = CS::Value::from(rank as u32) + CS::Value::from(rank.can_move());
         *move_rank_counts.entry(val).or_insert(0) += rank.placement_limit();
     });
     let verify_info = VerifyInfo::new(

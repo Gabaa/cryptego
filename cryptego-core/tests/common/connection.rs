@@ -1,9 +1,10 @@
-use std::iter::{repeat_with, zip};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::time::Duration;
-use cryptego_core::commitment::AdditiveCommitmentScheme;
-use cryptego_core::conn::ProtocolConnection;
-use cryptego_core::protocol::poscv::VerifierChoice;
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+use cryptego_core::{conn::ProtocolConnection, protocol::poscv::VerifierChoice};
+use std::{
+    iter::zip,
+    sync::mpsc::{channel, Receiver, RecvTimeoutError, SendError, Sender},
+    time::Duration,
+};
 
 pub struct LocalProtocolConnection<CS: AdditiveCommitmentScheme> {
     name: String,
@@ -91,107 +92,145 @@ impl<CS: AdditiveCommitmentScheme> LocalProtocolConnection<CS> {
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
 impl<CS: AdditiveCommitmentScheme> ProtocolConnection<CS> for LocalProtocolConnection<CS> {
-    fn recv_public_parameters(&mut self) -> CS::PublicParameters {
+    type Error = LocalProtocolConnectionError;
+
+    fn recv_public_parameters(
+        &mut self,
+    ) -> Result<<CS as CommitmentScheme>::PublicParameters, LocalProtocolConnectionError> {
         eprintln!("{} receiving public parameters", self.name);
-        self.rx_pp
-            .recv_timeout(RECV_TIMEOUT)
-            .expect("should receive public parameters")
+        Ok(self.rx_pp.recv_timeout(RECV_TIMEOUT)?)
     }
 
-    fn recv_commitments(&mut self) -> Vec<CS::Commitment> {
+    fn recv_commitments(
+        &mut self,
+    ) -> Result<Vec<<CS as CommitmentScheme>::Commitment>, LocalProtocolConnectionError> {
         eprintln!("{} receiving commitments", self.name);
-        repeat_with(|| {
-            self.rx_cm
-                .recv_timeout(RECV_TIMEOUT)
-                .expect("should receive commitment")
-        })
-        .take(40)
-        .collect()
+        let mut commitments = Vec::with_capacity(40);
+
+        for _ in 0..40 {
+            let commitment = self.rx_cm.recv_timeout(RECV_TIMEOUT)?;
+            commitments.push(commitment);
+        }
+
+        Ok(commitments)
     }
 
-    fn recv_choice(&mut self) -> VerifierChoice {
+    fn recv_choice(&mut self) -> Result<VerifierChoice, LocalProtocolConnectionError> {
         eprintln!("{} receiving choice", self.name);
-        self.rx_choice
-            .recv_timeout(RECV_TIMEOUT)
-            .expect("should receive choice")
+        Ok(self.rx_choice.recv_timeout(RECV_TIMEOUT)?)
     }
 
-    fn recv_openings(&mut self) -> (Vec<CS::Value>, Vec<CS::Randomness>) {
+    fn recv_openings(
+        &mut self,
+    ) -> Result<
+        (
+            Vec<<CS as CommitmentScheme>::Value>,
+            Vec<<CS as CommitmentScheme>::Randomness>,
+        ),
+        LocalProtocolConnectionError,
+    > {
         eprintln!("{} receiving openings", self.name);
-        repeat_with(|| {
-            (
-                self.rx_val
-                    .recv_timeout(RECV_TIMEOUT)
-                    .expect("should receive value (for opening)"),
-                self.rx_rand
-                    .recv_timeout(RECV_TIMEOUT)
-                    .expect("should receive randomness (for opening)"),
-            )
-        })
-        .take(40)
-        .collect()
+        let mut values = Vec::with_capacity(40);
+        let mut randomness = Vec::with_capacity(40);
+
+        for _ in 0..40 {
+            let val = self.rx_val.recv_timeout(RECV_TIMEOUT)?;
+            values.push(val);
+            let rand = self.rx_rand.recv_timeout(RECV_TIMEOUT)?;
+            randomness.push(rand);
+        }
+
+        Ok((values, randomness))
     }
 
-    fn recv_permutation(&mut self) -> Vec<usize> {
+    fn recv_permutation(&mut self) -> Result<Vec<usize>, LocalProtocolConnectionError> {
         eprintln!("{} receiving permutation", self.name);
-        self.rx_perm
-            .recv_timeout(RECV_TIMEOUT)
-            .expect("should receive permutation")
+        Ok(self.rx_perm.recv_timeout(RECV_TIMEOUT)?)
     }
 
-    fn recv_randomness(&mut self) -> Vec<CS::Randomness> {
-        repeat_with(|| {
-            self.rx_rand
-                .recv_timeout(RECV_TIMEOUT)
-                .expect("should receive randomness")
-        })
-        .take(40)
-        .collect()
+    fn recv_randomness(
+        &mut self,
+    ) -> Result<Vec<<CS as CommitmentScheme>::Randomness>, LocalProtocolConnectionError> {
+        let mut randomness = Vec::with_capacity(40);
+
+        for _ in 0..40 {
+            let rand = self.rx_rand.recv_timeout(RECV_TIMEOUT)?;
+            randomness.push(rand);
+        }
+
+        Ok(randomness)
     }
 
-    fn send_public_parameters(&mut self, parameters: &CS::PublicParameters) {
+    fn send_public_parameters(
+        &mut self,
+        parameters: &CS::PublicParameters,
+    ) -> Result<(), LocalProtocolConnectionError> {
         eprintln!("{} sending public parameters", self.name);
-        self.tx_pp
-            .send(parameters.clone())
-            .expect("should send public parameters");
+        self.tx_pp.send(parameters.clone())?;
+        Ok(())
     }
 
-    fn send_commitments(&mut self, commitments: &[CS::Commitment]) {
+    fn send_commitments(
+        &mut self,
+        commitments: &[CS::Commitment],
+    ) -> Result<(), LocalProtocolConnectionError> {
         eprintln!("{} sending commitments", self.name);
         for cm in commitments {
-            self.tx_cm.send(cm.clone()).expect("should send commitment");
+            self.tx_cm.send(cm.clone())?;
         }
+        Ok(())
     }
 
-    fn send_choice(&mut self, choice: VerifierChoice) {
+    fn send_choice(&mut self, choice: VerifierChoice) -> Result<(), LocalProtocolConnectionError> {
         eprintln!("{} sending choice", self.name);
-        self.tx_choice.send(choice).expect("should send choice");
+        self.tx_choice.send(choice)?;
+        Ok(())
     }
 
-    fn send_openings(&mut self, values: &[CS::Value], randomness: &[CS::Randomness]) {
+    fn send_openings(
+        &mut self,
+        values: &[CS::Value],
+        randomness: &[CS::Randomness],
+    ) -> Result<(), LocalProtocolConnectionError> {
         eprintln!("{} sending openings", self.name);
         for (value, randomness) in zip(values, randomness) {
-            self.tx_val
-                .send(value.clone())
-                .expect("should send value (for opening)");
-            self.tx_rand
-                .send(randomness.clone())
-                .expect("should send randomness (for opening)");
+            self.tx_val.send(value.clone())?;
+            self.tx_rand.send(randomness.clone())?;
         }
+        Ok(())
     }
 
-    fn send_permutation(&mut self, permutation: &[usize]) {
+    fn send_permutation(
+        &mut self,
+        permutation: &[usize],
+    ) -> Result<(), LocalProtocolConnectionError> {
         eprintln!("{} sending permutation", self.name);
-        self.tx_perm
-            .send(permutation.to_vec())
-            .expect("should send permutation");
+        self.tx_perm.send(permutation.to_vec())?;
+        Ok(())
     }
 
-    fn send_randomness(&mut self, randomness: &[CS::Randomness]) {
+    fn send_randomness(
+        &mut self,
+        randomness: &[CS::Randomness],
+    ) -> Result<(), LocalProtocolConnectionError> {
         for rand in randomness {
-            self.tx_rand
-                .send(rand.clone())
-                .expect("should send randomness");
+            self.tx_rand.send(rand.clone())?;
         }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LocalProtocolConnectionError {
+    #[error("recv timeout")]
+    RecvTimeout(#[from] RecvTimeoutError),
+    #[error("send failed")]
+    SendFailed,
+}
+
+impl<T> From<SendError<T>> for LocalProtocolConnectionError {
+    fn from(_value: SendError<T>) -> Self {
+        LocalProtocolConnectionError::SendFailed
     }
 }

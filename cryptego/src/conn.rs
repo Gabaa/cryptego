@@ -1,15 +1,8 @@
-use std::{
-    io::{BufRead, Read, Write},
-    net::TcpStream,
-    time::Duration,
-};
+use std::{io::Read, net::TcpStream, time::Duration, vec::Vec};
 
-use anyhow::{Context, Result};
-use cryptego_core::{
-    commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
-    conn::ProtocolConnection,
-    protocol::poscv::VerifierChoice,
-};
+use cryptego_commit::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value};
+use cryptego_core::{conn::ProtocolConnection, protocol::poscv::VerifierChoice};
+
 use serde::{de::DeserializeOwned, Serialize};
 
 /// Maximum bytes read per message.
@@ -21,76 +14,91 @@ pub struct ProtocolConnectionImpl {
 }
 
 impl ProtocolConnectionImpl {
-    pub fn new(stream: TcpStream) -> Result<Self> {
+    pub fn new(stream: TcpStream) -> Result<Self, std::io::Error> {
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         Ok(ProtocolConnectionImpl { stream })
     }
 
-    fn read_object<T: DeserializeOwned>(&mut self) -> Result<T> {
+    fn read_object<T: DeserializeOwned>(
+        &mut self,
+    ) -> Result<T, ciborium::de::Error<std::io::Error>> {
         let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
-        ciborium::from_reader(bounded_stream).context("failed to read value from stream")
+        ciborium::from_reader(bounded_stream)
     }
 
-    fn write_object<T: Serialize>(&mut self, value: T) -> Result<()> {
-        ciborium::into_writer(&value, &mut self.stream).context("failed to write value to stream")
+    fn write_object<T: Serialize>(
+        &mut self,
+        value: T,
+    ) -> Result<(), ciborium::ser::Error<std::io::Error>> {
+        ciborium::into_writer(&value, &mut self.stream)
     }
 }
 
 impl ProtocolConnection<PedersenCommitment> for ProtocolConnectionImpl {
-    fn recv_public_parameters(&mut self) -> ParameterSet {
-        self.read_object()
-            .expect("failed to read public parameters")
+    type Error = ConnectionError;
+
+    fn recv_public_parameters(&mut self) -> Result<ParameterSet, ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn recv_commitments(&mut self) -> Vec<Commitment> {
-        self.read_object().expect("failed to read commitments")
+    fn recv_commitments(&mut self) -> Result<Vec<Commitment>, ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn recv_choice(&mut self) -> VerifierChoice {
-        self.read_object().expect("failed to read choice")
+    fn recv_choice(&mut self) -> Result<VerifierChoice, ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn recv_openings(&mut self) -> (Vec<Value>, Vec<Randomness>) {
-        self.read_object().expect("failed to read openings")
+    fn recv_openings(&mut self) -> Result<(Vec<Value>, Vec<Randomness>), ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn recv_permutation(&mut self) -> Vec<usize> {
-        self.read_object().expect("failed to read permutations")
+    fn recv_permutation(&mut self) -> Result<Vec<usize>, ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn recv_randomness(&mut self) -> Vec<Randomness> {
-        self.read_object().expect("failed to read randomness")
+    fn recv_randomness(&mut self) -> Result<Vec<Randomness>, ConnectionError> {
+        Ok(self.read_object()?)
     }
 
-    fn send_public_parameters(&mut self, parameters: &ParameterSet) {
-        self.write_object(parameters)
-            .expect("failed to send public parameters");
+    fn send_public_parameters(&mut self, parameters: &ParameterSet) -> Result<(), ConnectionError> {
+        Ok(self.write_object(parameters)?)
     }
 
-    fn send_commitments(&mut self, commitments: &[Commitment]) {
-        self.write_object(commitments)
-            .expect("failed to send commitments");
+    fn send_commitments(&mut self, commitments: &[Commitment]) -> Result<(), ConnectionError> {
+        Ok(self.write_object(commitments)?)
     }
 
-    fn send_choice(&mut self, choice: VerifierChoice) {
-        self.write_object(choice).expect("failed to send choice");
+    fn send_choice(&mut self, choice: VerifierChoice) -> Result<(), ConnectionError> {
+        Ok(self.write_object(choice)?)
     }
 
-    fn send_openings(&mut self, values: &[Value], randomness: &[Randomness]) {
-        self.write_object((values, randomness))
-            .expect("failed to send openings");
+    fn send_openings(
+        &mut self,
+        values: &[Value],
+        randomness: &[Randomness],
+    ) -> Result<(), ConnectionError> {
+        Ok(self.write_object((values, randomness))?)
     }
 
-    fn send_permutation(&mut self, permutation: &[usize]) {
-        self.write_object(permutation)
-            .expect("failed to send permutation");
+    fn send_permutation(&mut self, permutation: &[usize]) -> Result<(), ConnectionError> {
+        Ok(self.write_object(permutation)?)
     }
 
-    fn send_randomness(&mut self, randomness: &[Randomness]) {
-        self.write_object(randomness)
-            .expect("failed to send randomness");
+    fn send_randomness(&mut self, randomness: &[Randomness]) -> Result<(), ConnectionError> {
+        Ok(self.write_object(randomness)?)
     }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConnectionError {
+    #[error("io error")]
+    IoError(#[from] std::io::Error),
+    #[error("deserialize cbor failed")]
+    CborDeserialize(#[from] ciborium::de::Error<std::io::Error>),
+    #[error("serialize cbor failed")]
+    CborSerialize(#[from] ciborium::ser::Error<std::io::Error>),
 }
 
 #[cfg(test)]

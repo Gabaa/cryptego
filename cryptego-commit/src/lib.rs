@@ -1,10 +1,9 @@
-use crate::model::Rank;
+pub mod pedersen;
+
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::iter::zip;
 use std::ops::Add;
-
-pub mod pedersen;
 
 pub trait CommitmentScheme: Debug + Default {
     type Randomness: Clone + Debug;
@@ -14,12 +13,12 @@ pub trait CommitmentScheme: Debug + Default {
         + PartialEq
         + Eq
         + Hash
-        + From<Rank>
+        + From<u32>
         + From<bool>
-        + TryInto<Rank>
+        + TryInto<u32>
         + TryInto<bool>
         + Add<Output = Self::Value>;
-    type PublicParameters: Clone;
+    type PublicParameters: Clone + Debug;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;
     fn check_public_parameters(pp: &Self::PublicParameters) -> bool;

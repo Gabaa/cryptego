@@ -1,22 +1,24 @@
 mod common;
 
-use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
+use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
-    commitment::pedersen::PedersenCommitment,
     model::{EnemyPiece, FriendlyPiece, Piece},
-    protocol::{setup::SetupProtocolImpl, SetupOutput, SetupProtocol},
+    protocol::setup::{SetupError, SetupOutput, SetupProtocol},
+};
+
+use crate::common::{
+    connection::{LocalProtocolConnection, LocalProtocolConnectionError},
+    DEFAULT_PIECE_SETUP,
 };
 
 #[test]
 fn setup_works() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP)
-    });
-    let handle2 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP)
-    });
+    let handle1 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -107,36 +109,52 @@ fn check_pieces_match_across_clients(
 fn two_starting_players_fail() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP)
-    });
-    let handle2 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn2, true, &DEFAULT_PIECE_SETUP)
-    });
+    let handle1 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, true, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(res1, Err(..))); // panic due to timeout
-    assert!(matches!(res2, Err(..))); // panic due to timeout
+    assert!(matches!(
+        res1,
+        Ok(Err(SetupError::ConnectionFailure(
+            LocalProtocolConnectionError::RecvTimeout(_)
+        )))
+    ));
+    assert!(matches!(
+        res2,
+        Ok(Err(SetupError::ConnectionFailure(
+            LocalProtocolConnectionError::RecvTimeout(_)
+        )))
+    ));
 }
 
 #[test]
 fn two_non_starting_players_fail() {
     let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP)
-    });
-    let handle2 = std::thread::spawn(move || {
-        SetupProtocolImpl::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP)
-    });
+    let handle1 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP));
+    let handle2 =
+        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(res1, Err(..))); // panic due to timeout
-    assert!(matches!(res2, Err(..))); // panic due to timeout
+    assert!(matches!(
+        res1,
+        Ok(Err(SetupError::ConnectionFailure(
+            LocalProtocolConnectionError::RecvTimeout(_)
+        )))
+    ));
+    assert!(matches!(
+        res2,
+        Ok(Err(SetupError::ConnectionFailure(
+            LocalProtocolConnectionError::RecvTimeout(_)
+        )))
+    ));
 }

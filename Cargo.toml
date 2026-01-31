@@ -1,5 +1,5 @@
 [workspace]
-members = ["cryptego-core", "cryptego"]
+members = ["cryptego-core", "cryptego", "cryptego-commit"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -25,3 +25,4 @@ mockall = "0.13"
 criterion = "0.5"
 
 cryptego-core = { path = "cryptego-core" }
+cryptego-commit = { path = "cryptego-commit" }

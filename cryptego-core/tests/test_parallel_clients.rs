@@ -1,13 +1,14 @@
 mod common;
 
+use cryptego_commit::pedersen::PedersenCommitment;
+use cryptego_core::{
+    model::{EnemyPiece, FriendlyPiece, Piece},
+    protocol::setup::{SetupError, SetupOutput, SetupProtocol},
+};
+
 use crate::common::{
     connection::{LocalProtocolConnection, LocalProtocolConnectionError},
     DEFAULT_PIECE_SETUP,
-};
-use cryptego_core::{
-    commitment::pedersen::PedersenCommitment,
-    model::{EnemyPiece, FriendlyPiece, Piece},
-    protocol::setup::{SetupError, SetupOutput, SetupProtocol},
 };
 
 #[test]

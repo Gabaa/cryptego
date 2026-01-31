@@ -2,11 +2,11 @@ mod common;
 
 use std::{error::Error, iter::repeat_with, thread::JoinHandle};
 
+use cryptego_commit::{
+    pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
+    AdditiveCommitmentScheme, CommitmentScheme,
+};
 use cryptego_core::{
-    commitment::{
-        pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
-        AdditiveCommitmentScheme, CommitmentScheme,
-    },
     conn::ProtocolConnection,
     protocol::{
         poscv::VerifierChoice::{RevealInnerValues, RevealPermutationAndBlinding},

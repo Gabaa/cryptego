@@ -1,8 +1,8 @@
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use std::{collections::HashMap, iter::zip, marker::PhantomData};
 use strum::IntoEnumIterator;
 
 use crate::{
-    commitment::{AdditiveCommitmentScheme, CommitmentScheme},
     conn::ProtocolConnection,
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::poscv::{
@@ -104,8 +104,12 @@ fn send_and_prove_setup<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>>
     let pp = conn.recv_public_parameters()?;
 
     // Create commitments
-    let known_rank_commitments: Vec<KnownCommitment<CS>> =
-        ranks.iter().cloned().map(create_commitment(&pp)).collect();
+    let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
+        .iter()
+        .cloned()
+        .map(|rank| rank as u32)
+        .map(create_commitment(&pp))
+        .collect();
     let known_move_commitments: Vec<KnownCommitment<CS>> = ranks
         .iter()
         .map(|rank| rank.can_move())
@@ -179,7 +183,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme, C: ProtocolConnection<
     // Verify correct rank commitments
     let mut rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank);
+        let val = CS::Value::from(rank as u32);
         rank_counts.insert(val, rank.placement_limit());
     });
     let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
@@ -200,7 +204,7 @@ fn receive_and_verify_setup<CS: AdditiveCommitmentScheme, C: ProtocolConnection<
         .collect();
     let mut move_rank_counts = HashMap::new();
     Rank::iter().for_each(|rank| {
-        let val = CS::Value::from(rank) + CS::Value::from(rank.can_move());
+        let val = CS::Value::from(rank as u32) + CS::Value::from(rank.can_move());
         *move_rank_counts.entry(val).or_insert(0) += rank.placement_limit();
     });
     let verify_info = VerifyInfo::new(

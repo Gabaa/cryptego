@@ -1,8 +1,5 @@
-use cryptego_core::{
-    commitment::{AdditiveCommitmentScheme, CommitmentScheme},
-    conn::ProtocolConnection,
-    protocol::poscv::VerifierChoice,
-};
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+use cryptego_core::{conn::ProtocolConnection, protocol::poscv::VerifierChoice};
 use std::{
     iter::zip,
     sync::mpsc::{channel, Receiver, RecvTimeoutError, SendError, Sender},

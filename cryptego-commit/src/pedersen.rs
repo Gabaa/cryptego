@@ -7,16 +7,14 @@
 use std::hash::Hash;
 use std::ops::{Add, Sub};
 
-use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
-use crate::model::Rank;
+use crate::{AdditiveCommitmentScheme, CommitmentScheme};
 
 use p256::{
-    elliptic_curve::{bigint::U256, group::prime::PrimeCurveAffine, Curve, Field, Group},
     AffinePoint, NistP256, ProjectivePoint, Scalar,
+    elliptic_curve::{Curve, Field, Group, bigint::U256, group::prime::PrimeCurveAffine},
 };
-use rand::{thread_rng, RngCore};
+use rand::{RngCore, thread_rng};
 use serde::{Deserialize, Serialize};
-use strum::IntoEnumIterator;
 
 #[derive(Default, Debug)]
 pub struct PedersenCommitment {}
@@ -94,19 +92,18 @@ impl From<u32> for Value {
     }
 }
 
-impl From<Rank> for Value {
-    fn from(rank: Rank) -> Value {
-        Value(Scalar::from(rank as isize as u32))
-    }
-}
-
-impl TryFrom<Value> for Rank {
+impl TryFrom<Value> for u32 {
     type Error = &'static str;
 
-    fn try_from(value: Value) -> Result<Rank, Self::Error> {
-        Rank::iter()
-            .find(|&r| Value::from(r) == value)
-            .ok_or("Value does not match a rank.")
+    fn try_from(value: Value) -> Result<u32, Self::Error> {
+        let value: U256 = value.0.into();
+
+        if value <= U256::from_u32(u32::MAX) {
+            value.to_words();
+            todo!()
+        } else {
+            Err("scalar value greater than u32::MAX")
+        }
     }
 }
 
@@ -196,9 +193,8 @@ impl Sub for Randomness {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Commitment(AffinePoint);
 
-#[cfg(test)]
 impl Commitment {
-    pub(crate) fn random(rng: &mut impl RngCore) -> Self {
+    pub fn random(rng: &mut impl RngCore) -> Self {
         Commitment(ProjectivePoint::random(rng).to_affine())
     }
 }

@@ -1,10 +1,8 @@
 use std::{io::Read, net::TcpStream, time::Duration, vec::Vec};
 
-use cryptego_core::{
-    commitment::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
-    conn::ProtocolConnection,
-    protocol::poscv::VerifierChoice,
-};
+use cryptego_commit::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value};
+use cryptego_core::{conn::ProtocolConnection, protocol::poscv::VerifierChoice};
+
 use serde::{de::DeserializeOwned, Serialize};
 
 /// Maximum bytes read per message.

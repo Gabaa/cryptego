@@ -1,9 +1,7 @@
 //! # Proof of Shuffled Commitment Values
 
-use crate::{
-    commitment::AdditiveCommitmentScheme, conn::ProtocolConnection, model::KnownCommitment,
-    protocol::setup::SetupError,
-};
+use crate::{conn::ProtocolConnection, model::KnownCommitment, protocol::setup::SetupError};
+use cryptego_commit::AdditiveCommitmentScheme;
 use rand::prelude::{thread_rng, SliceRandom};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, iter::zip};

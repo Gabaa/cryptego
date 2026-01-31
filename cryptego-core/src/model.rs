@@ -1,8 +1,7 @@
 use std::{cmp::Ordering, ops::Add};
 
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use strum::{Display, EnumIter};
-
-use crate::commitment::{AdditiveCommitmentScheme, CommitmentScheme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Position(pub usize, pub usize);

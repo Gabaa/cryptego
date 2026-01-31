@@ -4,12 +4,11 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+cryptego-commit = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
-
-p256 = { workspace = true, features = ["serde", "expose-field"] }
 
 [dev-dependencies]
 mockall = { workspace = true }

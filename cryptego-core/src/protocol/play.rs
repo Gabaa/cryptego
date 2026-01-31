@@ -1,7 +1,9 @@
 use std::marker::PhantomData;
 
+use cryptego_commit::CommitmentScheme;
+use strum::IntoEnumIterator;
+
 use crate::{
-    commitment::CommitmentScheme,
     conn::ProtocolConnection,
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
 };
@@ -125,8 +127,12 @@ pub fn recv_rank_opening<CS: CommitmentScheme, C: ProtocolConnection<CS>>(
                 return Err(PlayError::InvalidCommitmentOpening);
             }
 
-            v.try_into()
-                .map_err(|_| PlayError::InvalidRankCommitmentValue)
+            let value: u32 = v
+                .try_into()
+                .map_err(|_| PlayError::InvalidRankCommitmentValue)?;
+            Rank::iter()
+                .find(|rank| *rank as u32 == value)
+                .ok_or(PlayError::InvalidRankCommitmentValue)
         }
         Piece::Friendly { .. } => Err(PlayError::MayNotReceiveFriendlyCommitmentOpening),
     }
@@ -134,18 +140,19 @@ pub fn recv_rank_opening<CS: CommitmentScheme, C: ProtocolConnection<CS>>(
 
 #[cfg(test)]
 mod tests {
+    use cryptego_commit::pedersen::{Commitment, PedersenCommitment, Value};
+    use rand::thread_rng;
+
     use super::*;
-    use crate::commitment::pedersen::{Commitment, PedersenCommitment, Value};
     use crate::conn::MockProtocolConnection;
     use crate::model::Rank;
     use crate::model::{KnownCommitment, Piece};
-    use rand::thread_rng;
 
     #[test]
     fn it_works() {
         let pp = PedersenCommitment::generate_public_parameters(256);
 
-        let vm = Value::from(Rank::Marshall);
+        let vm = Value::from(Rank::Marshall as u32);
         let (cm, rm) = PedersenCommitment::commit(&pp, &vm);
         let vr = Value::from(true);
         let (cr, rr) = PedersenCommitment::commit(&pp, &vr);

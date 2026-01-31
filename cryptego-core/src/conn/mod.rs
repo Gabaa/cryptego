@@ -1,4 +1,5 @@
-use crate::commitment::CommitmentScheme;
+use cryptego_commit::CommitmentScheme;
+
 use crate::protocol::poscv::VerifierChoice;
 
 #[cfg_attr(test, mockall::automock(type Error = std::convert::Infallible;))]

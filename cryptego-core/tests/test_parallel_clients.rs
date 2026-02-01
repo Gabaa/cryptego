@@ -3,7 +3,10 @@ mod common;
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
     model::{EnemyPiece, FriendlyPiece, Piece},
-    protocol::setup::{SetupError, SetupOutput, SetupProtocol},
+    protocol::{
+        setup::{SetupError, SetupOutput},
+        Protocol,
+    },
 };
 
 use crate::common::{
@@ -13,12 +16,12 @@ use crate::common::{
 
 #[test]
 fn setup_works() {
-    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn1).setup(true, &DEFAULT_PIECE_SETUP));
     let handle2 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn2).setup(false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -107,12 +110,12 @@ fn check_pieces_match_across_clients(
 
 #[test]
 fn two_starting_players_fail() {
-    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, true, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn1).setup(true, &DEFAULT_PIECE_SETUP));
     let handle2 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, true, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn2).setup(true, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -134,12 +137,12 @@ fn two_starting_players_fail() {
 
 #[test]
 fn two_non_starting_players_fail() {
-    let (mut conn1, mut conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle1 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP));
     let handle2 =
-        std::thread::spawn(move || SetupProtocol::setup(&mut conn2, false, &DEFAULT_PIECE_SETUP));
+        std::thread::spawn(move || Protocol::new(conn2).setup(false, &DEFAULT_PIECE_SETUP));
 
     let res1 = handle1.join();
     let res2 = handle2.join();

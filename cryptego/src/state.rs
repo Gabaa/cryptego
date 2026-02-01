@@ -7,7 +7,7 @@ use anyhow::{bail, ensure, Result};
 use cryptego_commit::pedersen::{ParameterSet, PedersenCommitment};
 use cryptego_core::{
     model::{Piece, Position, Rank},
-    protocol::setup::SetupOutput,
+    protocol::{setup::SetupOutput, Protocol},
 };
 
 use crate::conn::ProtocolConnectionImpl;
@@ -35,19 +35,19 @@ pub struct GameState {
     pp: ParameterSet,
     opponent_pp: ParameterSet,
     piece_map: HashMap<Position, Piece<PedersenCommitment>>,
-    conn: ProtocolConnectionImpl,
+    protocol: Protocol<PedersenCommitment, ProtocolConnectionImpl>,
 }
 
 impl GameState {
     pub fn new(
-        conn: ProtocolConnectionImpl,
+        protocol: Protocol<PedersenCommitment, ProtocolConnectionImpl>,
         setup_output: SetupOutput<PedersenCommitment>,
     ) -> Self {
         Self {
             pp: setup_output.pp,
             opponent_pp: setup_output.opponent_pp,
             piece_map: setup_output.piece_map,
-            conn,
+            protocol,
         }
     }
 

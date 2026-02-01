@@ -10,7 +10,8 @@ use cryptego_core::{
     conn::ProtocolConnection,
     protocol::{
         poscv::VerifierChoice::{RevealInnerValues, RevealPermutationAndBlinding},
-        setup::{SetupError, SetupProtocol},
+        setup::SetupError,
+        Protocol,
     },
 };
 use rand::{prelude::SliceRandom, thread_rng};
@@ -23,7 +24,7 @@ use crate::common::{
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<(), Box<dyn Error>>
 {
-    let (mut conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle: JoinHandle<Result<(), LocalProtocolConnectionError>> =
         std::thread::spawn(move || {
@@ -67,7 +68,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
             panic!("we really shouldn't get here without setup failing!")
         });
 
-    let result = SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
@@ -81,7 +82,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
-    let (mut conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
 
     let handle: JoinHandle<Result<(), LocalProtocolConnectionError>> =
         std::thread::spawn(move || {
@@ -129,7 +130,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
             panic!("we really shouldn't get here without setup failing!");
         });
 
-    let result = SetupProtocol::setup(&mut conn1, false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 

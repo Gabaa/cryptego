@@ -44,18 +44,18 @@ fn main() -> Result<()> {
     event::run(ctx, event_loop, event_handler);
 }
 
-fn connect_to_host(addr: String) -> Result<conn::ProtocolConnectionImpl, conn::ConnectionError> {
+fn connect_to_host(addr: String) -> Result<conn::CborTcpTransport, conn::ConnectionError> {
     let stream = std::net::TcpStream::connect(&addr)?;
     println!("Connected to {addr}");
-    Ok(conn::ProtocolConnectionImpl::new(stream)?)
+    Ok(conn::CborTcpTransport::new(stream)?)
 }
 
-fn host() -> Result<conn::ProtocolConnectionImpl, conn::ConnectionError> {
+fn host() -> Result<conn::CborTcpTransport, conn::ConnectionError> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     println!("Listening on {}", listener.local_addr()?);
     let (stream, addr) = listener.accept()?;
     println!("Connected to {addr}");
-    Ok(conn::ProtocolConnectionImpl::new(stream)?)
+    Ok(conn::CborTcpTransport::new(stream)?)
 }
 
 #[rustfmt::skip]

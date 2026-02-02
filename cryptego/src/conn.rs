@@ -1,7 +1,6 @@
-use std::{io::Read, net::TcpStream, time::Duration, vec::Vec};
+use std::{io::Read, net::TcpStream, time::Duration};
 
-use cryptego_commit::pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value};
-use cryptego_core::{conn::ProtocolConnection, protocol::poscv::VerifierChoice};
+use cryptego_core::transport::Transport;
 
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -9,15 +8,15 @@ use serde::{de::DeserializeOwned, Serialize};
 pub const MAX_READ_LENGTH: u64 = 8192;
 
 #[derive(Debug)]
-pub struct ProtocolConnectionImpl {
+pub struct CborTcpTransport {
     stream: TcpStream,
 }
 
-impl ProtocolConnectionImpl {
+impl CborTcpTransport {
     pub fn new(stream: TcpStream) -> Result<Self, std::io::Error> {
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        Ok(ProtocolConnectionImpl { stream })
+        Ok(CborTcpTransport { stream })
     }
 
     fn read_object<T: DeserializeOwned>(
@@ -35,59 +34,15 @@ impl ProtocolConnectionImpl {
     }
 }
 
-impl ProtocolConnection<PedersenCommitment> for ProtocolConnectionImpl {
+impl Transport for CborTcpTransport {
     type Error = ConnectionError;
 
-    fn recv_public_parameters(&mut self) -> Result<ParameterSet, ConnectionError> {
+    fn recv<T: DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
         Ok(self.read_object()?)
     }
 
-    fn recv_commitments(&mut self) -> Result<Vec<Commitment>, ConnectionError> {
-        Ok(self.read_object()?)
-    }
-
-    fn recv_choice(&mut self) -> Result<VerifierChoice, ConnectionError> {
-        Ok(self.read_object()?)
-    }
-
-    fn recv_openings(&mut self) -> Result<(Vec<Value>, Vec<Randomness>), ConnectionError> {
-        Ok(self.read_object()?)
-    }
-
-    fn recv_permutation(&mut self) -> Result<Vec<usize>, ConnectionError> {
-        Ok(self.read_object()?)
-    }
-
-    fn recv_randomness(&mut self) -> Result<Vec<Randomness>, ConnectionError> {
-        Ok(self.read_object()?)
-    }
-
-    fn send_public_parameters(&mut self, parameters: &ParameterSet) -> Result<(), ConnectionError> {
-        Ok(self.write_object(parameters)?)
-    }
-
-    fn send_commitments(&mut self, commitments: &[Commitment]) -> Result<(), ConnectionError> {
-        Ok(self.write_object(commitments)?)
-    }
-
-    fn send_choice(&mut self, choice: VerifierChoice) -> Result<(), ConnectionError> {
-        Ok(self.write_object(choice)?)
-    }
-
-    fn send_openings(
-        &mut self,
-        values: &[Value],
-        randomness: &[Randomness],
-    ) -> Result<(), ConnectionError> {
-        Ok(self.write_object((values, randomness))?)
-    }
-
-    fn send_permutation(&mut self, permutation: &[usize]) -> Result<(), ConnectionError> {
-        Ok(self.write_object(permutation)?)
-    }
-
-    fn send_randomness(&mut self, randomness: &[Randomness]) -> Result<(), ConnectionError> {
-        Ok(self.write_object(randomness)?)
+    fn send<T: Serialize>(&mut self, message: &T) -> Result<(), Self::Error> {
+        Ok(self.write_object(message)?)
     }
 }
 

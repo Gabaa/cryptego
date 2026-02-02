@@ -2,33 +2,33 @@ use cryptego_commit::CommitmentScheme;
 use strum::IntoEnumIterator;
 
 use crate::{
-    conn::ProtocolConnection,
+    transport::Transport,
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
     protocol::Protocol,
 };
 
-impl<CS: CommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
+impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
     pub fn perform_move(
         &mut self,
         _origin: Position,
         _destination: Position,
         _piece: &FriendlyPiece<CS>,
         _destination_piece: Option<&EnemyPiece<CS>>,
-    ) -> Result<PlayOutput, PlayError<C::Error>> {
+    ) -> Result<PlayOutput, PlayError<T::Error>> {
         todo!()
     }
 
-    pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<C::Error>> {
+    pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<T::Error>> {
         todo!()
     }
 
-    fn _open_move(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<C::Error>> {
+    fn open_move(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<T::Error>> {
         match piece {
             Piece::Friendly(piece) => {
-                self.connection.send_openings(
-                    &[piece.move_com.value().clone()],
-                    &[piece.move_com.randomness().clone()],
-                )?;
+                self.transport.send(&(
+                    piece.move_com.value().clone(),
+                    piece.move_com.randomness().clone(),
+                ))?;
                 Ok(())
             }
             Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -39,17 +39,10 @@ impl<CS: CommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
         &mut self,
         pp: &CS::PublicParameters,
         piece: &Piece<CS>,
-    ) -> Result<bool, PlayError<C::Error>> {
+    ) -> Result<bool, PlayError<T::Error>> {
         match piece {
             Piece::Enemy(enemy_piece) => {
-                let (mut values, mut randomness) = self.connection.recv_openings()?;
-
-                let (Some(v), Some(r)) = (values.pop(), randomness.pop()) else {
-                    return Err(PlayError::WrongNumberOfOpenings);
-                };
-                if !(values.is_empty() && randomness.is_empty()) {
-                    return Err(PlayError::WrongNumberOfOpenings);
-                }
+                let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
 
                 if !CS::open(pp, &v, &r, &enemy_piece.move_com) {
                     return Err(PlayError::InvalidCommitmentOpening);
@@ -62,13 +55,13 @@ impl<CS: CommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
         }
     }
 
-    fn _open_rank(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<C::Error>> {
+    fn open_rank(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<T::Error>> {
         match piece {
             Piece::Friendly(piece) => {
-                self.connection.send_openings(
-                    &[piece.rank_com.value().clone()],
-                    &[piece.rank_com.randomness().clone()],
-                )?;
+                self.transport.send(&(
+                    piece.rank_com.value().clone(),
+                    &piece.rank_com.randomness().clone(),
+                ))?;
                 Ok(())
             }
             Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
@@ -79,18 +72,10 @@ impl<CS: CommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
         &mut self,
         pp: &CS::PublicParameters,
         piece: &Piece<CS>,
-    ) -> Result<Rank, PlayError<C::Error>> {
+    ) -> Result<Rank, PlayError<T::Error>> {
         match piece {
             Piece::Enemy(enemy_piece) => {
-                let (mut values, mut randomness) = self.connection.recv_openings()?;
-
-                let (Some(v), Some(r)) = (values.pop(), randomness.pop()) else {
-                    return Err(PlayError::WrongNumberOfOpenings);
-                };
-
-                if !(values.is_empty() && randomness.is_empty()) {
-                    return Err(PlayError::WrongNumberOfOpenings);
-                }
+                let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
 
                 if !CS::open(pp, &v, &r, &enemy_piece.rank_com) {
                     return Err(PlayError::InvalidCommitmentOpening);
@@ -127,13 +112,31 @@ pub enum PlayError<E> {
 
 #[cfg(test)]
 mod tests {
-    use cryptego_commit::pedersen::{Commitment, PedersenCommitment, Value};
+    use cryptego_commit::pedersen::{Commitment, PedersenCommitment, Randomness, Value};
     use rand::thread_rng;
 
     use super::*;
-    use crate::conn::MockProtocolConnection;
-    use crate::model::Rank;
-    use crate::model::{KnownCommitment, Piece};
+    use crate::model::{KnownCommitment, Piece, Rank};
+
+    struct MockTransport {}
+
+    impl MockTransport {
+        fn new() -> MockTransport {
+            MockTransport {}
+        }
+    }
+
+    impl Transport for MockTransport {
+        type Error = std::convert::Infallible;
+
+        fn recv<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+            todo!()
+        }
+
+        fn send<T: serde::Serialize>(&mut self, _message: &T) -> Result<(), Self::Error> {
+            Ok(())
+        }
+    }
 
     #[test]
     fn it_works() {
@@ -150,23 +153,10 @@ mod tests {
             KnownCommitment::new(vr, rr, cr),
         );
 
-        let mut protocol = Protocol::new(MockProtocolConnection::new());
+        let mut protocol = Protocol::new(MockTransport::new());
 
-        protocol
-            .connection
-            .expect_send_openings()
-            .times(1)
-            .return_const(Ok(()));
-        assert!(matches!(protocol._open_move(&piece), Ok(())));
-
-        protocol.connection.checkpoint();
-
-        protocol
-            .connection
-            .expect_send_openings()
-            .times(1)
-            .return_const(Ok(()));
-        assert!(matches!(protocol._open_rank(&piece), Ok(())));
+        assert!(matches!(protocol.open_move(&piece), Ok(())));
+        assert!(matches!(protocol.open_rank(&piece), Ok(())));
     }
 
     #[test]
@@ -176,14 +166,14 @@ mod tests {
             Commitment::random(&mut thread_rng()),
         );
 
-        let mut protocol = Protocol::new(MockProtocolConnection::new());
+        let mut protocol = Protocol::new(MockTransport::new());
 
         assert!(matches!(
-            protocol._open_move(&enemy_piece),
+            protocol.open_move(&enemy_piece),
             Err(PlayError::MayNotOpenEnemyCommitment)
         ));
         assert!(matches!(
-            protocol._open_rank(&enemy_piece),
+            protocol.open_rank(&enemy_piece),
             Err(PlayError::MayNotOpenEnemyCommitment)
         ));
     }

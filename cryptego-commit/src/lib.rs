@@ -1,13 +1,12 @@
 pub mod pedersen;
 
-use std::fmt::Debug;
-use std::hash::Hash;
-use std::iter::zip;
-use std::ops::Add;
+use std::{fmt::Debug, hash::Hash, iter::zip, ops::Add};
+
+use serde::{Serialize, de::DeserializeOwned};
 
 pub trait CommitmentScheme: Debug + Default {
-    type Randomness: Clone + Debug;
-    type Commitment: Clone + Debug + PartialEq;
+    type Randomness: Clone + Debug + Serialize + DeserializeOwned;
+    type Commitment: Clone + Debug + PartialEq + Serialize + DeserializeOwned;
     type Value: Clone
         + Debug
         + PartialEq
@@ -17,8 +16,10 @@ pub trait CommitmentScheme: Debug + Default {
         + From<bool>
         + TryInto<u32>
         + TryInto<bool>
-        + Add<Output = Self::Value>;
-    type PublicParameters: Clone + Debug;
+        + Add<Output = Self::Value>
+        + Serialize
+        + DeserializeOwned;
+    type PublicParameters: Clone + Debug + Serialize + DeserializeOwned;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;
     fn check_public_parameters(pp: &Self::PublicParameters) -> bool;

@@ -12,6 +12,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 mockall = { workspace = true }
+ciborium = { workspace = true }
 
 [lints.clippy]
 expect_used = "warn"

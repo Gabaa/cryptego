@@ -10,7 +10,7 @@ use cryptego_core::{
     protocol::{setup::SetupOutput, Protocol},
 };
 
-use crate::conn::ProtocolConnectionImpl;
+use crate::conn::CborTcpTransport;
 
 const LAKE_POSITIONS: [Position; 8] = [
     Position(4, 2),
@@ -35,12 +35,12 @@ pub struct GameState {
     pp: ParameterSet,
     opponent_pp: ParameterSet,
     piece_map: HashMap<Position, Piece<PedersenCommitment>>,
-    protocol: Protocol<PedersenCommitment, ProtocolConnectionImpl>,
+    protocol: Protocol<PedersenCommitment, CborTcpTransport>,
 }
 
 impl GameState {
     pub fn new(
-        protocol: Protocol<PedersenCommitment, ProtocolConnectionImpl>,
+        protocol: Protocol<PedersenCommitment, CborTcpTransport>,
         setup_output: SetupOutput<PedersenCommitment>,
     ) -> Self {
         Self {

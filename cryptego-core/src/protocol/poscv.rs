@@ -1,7 +1,7 @@
 //! # Proof of Shuffled Commitment Values
 
 use crate::{
-    conn::ProtocolConnection,
+    transport::Transport,
     model::KnownCommitment,
     protocol::{setup::SetupError, Protocol},
 };
@@ -62,11 +62,11 @@ impl<'a, CS: AdditiveCommitmentScheme> VerifyInfo<'a, CS> {
     }
 }
 
-impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
+impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
     pub fn prove_shuffled_commitment_values(
         &mut self,
         proof_input: ProofInput<CS>,
-    ) -> Result<(), SetupError<C::Error>> {
+    ) -> Result<(), SetupError<T::Error>> {
         let ProofInput {
             pp,
             values,
@@ -87,14 +87,13 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
                 .collect();
             let blinded_shuffled_commitments = permute(&blinded_commitments, &permutation);
 
-            self.connection
-                .send_commitments(&blinded_shuffled_commitments)?;
-            let choice = self.connection.recv_choice()?;
+            self.transport.send(&blinded_shuffled_commitments)?;
+            let choice = self.transport.recv()?;
 
             match choice {
                 VerifierChoice::RevealPermutationAndBlinding => {
-                    self.connection.send_permutation(&permutation)?;
-                    self.connection.send_randomness(&blinding_random_values)?;
+                    self.transport.send(&permutation.to_vec())?;
+                    self.transport.send(&blinding_random_values)?;
                 }
                 VerifierChoice::RevealInnerValues => {
                     let values: Vec<CS::Value> = values.iter().map(|&v| v.clone()).collect();
@@ -105,8 +104,8 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
                             .collect();
                     let shuffled_added_random_values = permute(&added_random_values, &permutation);
 
-                    self.connection
-                        .send_openings(&shuffled_values, &shuffled_added_random_values)?;
+                    self.transport
+                        .send(&(&shuffled_values, &shuffled_added_random_values))?;
                 }
             }
         }
@@ -117,7 +116,7 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
     pub fn verify_shuffled_commitment_values(
         &mut self,
         verify_info: VerifyInfo<CS>,
-    ) -> Result<(), SetupError<C::Error>> {
+    ) -> Result<(), SetupError<T::Error>> {
         let VerifyInfo {
             pp,
             commitments,
@@ -125,16 +124,16 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
         } = verify_info;
 
         for _ in 0..PROOF_ITERATION_COUNT {
-            let blinded_shuffled_commitments = self.connection.recv_commitments()?;
+            let blinded_shuffled_commitments = self.transport.recv::<Vec<_>>()?;
 
             let choice = random_choice();
-            self.connection.send_choice(choice)?;
+            self.transport.send(&choice)?;
 
             match choice {
                 VerifierChoice::RevealPermutationAndBlinding => {
-                    let permutation = self.connection.recv_permutation()?;
+                    let permutation = self.transport.recv::<Vec<_>>()?;
                     validate_permutation(&permutation)?;
-                    let blinding_random_values = self.connection.recv_randomness()?;
+                    let blinding_random_values = self.transport.recv::<Vec<_>>()?;
 
                     let zero = CS::Value::from(false);
 
@@ -156,7 +155,8 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
                     }
                 }
                 VerifierChoice::RevealInnerValues => {
-                    let (shuffled_values, shuffled_randomness) = self.connection.recv_openings()?;
+                    let (shuffled_values, shuffled_randomness) =
+                        self.transport.recv::<(Vec<_>, Vec<_>)>()?;
 
                     let mut counter = HashMap::new();
 

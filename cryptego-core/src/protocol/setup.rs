@@ -3,7 +3,7 @@ use std::{collections::HashMap, iter::zip, marker::PhantomData};
 use strum::IntoEnumIterator;
 
 use crate::{
-    conn::ProtocolConnection,
+    transport::Transport,
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::{
         poscv::{ProofInput, VerifyInfo},
@@ -11,10 +11,10 @@ use crate::{
     },
 };
 
-impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
-    pub fn new(connection: C) -> Self {
+impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
+    pub fn new(transport: T) -> Self {
         Protocol {
-            connection,
+            transport,
             phantom: PhantomData,
         }
     }
@@ -23,7 +23,7 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
         &mut self,
         starting_player: bool,
         ranks: &[Rank; 40],
-    ) -> Result<SetupOutput<CS>, SetupError<C::Error>> {
+    ) -> Result<SetupOutput<CS>, SetupError<T::Error>> {
         if !ready_for_setup(ranks) {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
         }
@@ -58,9 +58,9 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
     fn send_and_prove_setup(
         &mut self,
         ranks: &[Rank; 40],
-    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<C::Error>> {
+    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
         // Get public parameters
-        let pp = self.connection.recv_public_parameters()?;
+        let pp = self.transport.recv::<CS::PublicParameters>()?;
 
         // Create commitments
         let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
@@ -80,12 +80,12 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
             .iter()
             .map(|c| c.commitment().clone())
             .collect();
-        self.connection.send_commitments(&rank_commitments)?;
+        self.transport.send(&rank_commitments)?;
         let move_commitments: Vec<CS::Commitment> = known_move_commitments
             .iter()
             .map(|c| c.commitment().clone())
             .collect();
-        self.connection.send_commitments(&move_commitments)?;
+        self.transport.send(&move_commitments)?;
 
         // Prove correct rank commitments
         let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
@@ -120,14 +120,14 @@ impl<CS: AdditiveCommitmentScheme, C: ProtocolConnection<CS>> Protocol<CS, C> {
 
     fn receive_and_verify_setup(
         &mut self,
-    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<C::Error>> {
+    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
         // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
-        self.connection.send_public_parameters(&pp)?;
+        self.transport.send(&pp)?;
 
         // Receive commitments
-        let rank_commitments = self.connection.recv_commitments()?;
-        let move_commitments = self.connection.recv_commitments()?;
+        let rank_commitments: Vec<CS::Commitment> = self.transport.recv()?;
+        let move_commitments: Vec<CS::Commitment> = self.transport.recv()?;
 
         // Verify correct rank commitments
         let mut rank_counts = HashMap::new();

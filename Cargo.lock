@@ -835,6 +835,7 @@ dependencies = [
 name = "cryptego-core"
 version = "0.1.0"
 dependencies = [
+ "ciborium",
  "cryptego-commit",
  "mockall",
  "rand 0.8.5",

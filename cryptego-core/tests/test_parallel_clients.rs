@@ -16,7 +16,7 @@ use crate::common::{
 
 #[test]
 fn setup_works() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
     let handle1 =
         std::thread::spawn(move || Protocol::new(conn1).setup(true, &DEFAULT_PIECE_SETUP));
@@ -110,12 +110,14 @@ fn check_pieces_match_across_clients(
 
 #[test]
 fn two_starting_players_fail() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1 =
-        std::thread::spawn(move || Protocol::new(conn1).setup(true, &DEFAULT_PIECE_SETUP));
-    let handle2 =
-        std::thread::spawn(move || Protocol::new(conn2).setup(true, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || {
+        Protocol::<PedersenCommitment, _>::new(conn1).setup(true, &DEFAULT_PIECE_SETUP)
+    });
+    let handle2 = std::thread::spawn(move || {
+        Protocol::<PedersenCommitment, _>::new(conn2).setup(true, &DEFAULT_PIECE_SETUP)
+    });
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -137,12 +139,14 @@ fn two_starting_players_fail() {
 
 #[test]
 fn two_non_starting_players_fail() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1 =
-        std::thread::spawn(move || Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP));
-    let handle2 =
-        std::thread::spawn(move || Protocol::new(conn2).setup(false, &DEFAULT_PIECE_SETUP));
+    let handle1 = std::thread::spawn(move || {
+        Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP)
+    });
+    let handle2 = std::thread::spawn(move || {
+        Protocol::<PedersenCommitment, _>::new(conn2).setup(false, &DEFAULT_PIECE_SETUP)
+    });
 
     let res1 = handle1.join();
     let res2 = handle2.join();
@@ -151,13 +155,13 @@ fn two_non_starting_players_fail() {
     assert!(matches!(
         res1,
         Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::RecvTimeout(_)
+            LocalProtocolConnectionError::DeserializeFailed(_)
         )))
     ));
     assert!(matches!(
         res2,
         Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::RecvTimeout(_)
+            LocalProtocolConnectionError::DeserializeFailed(_)
         )))
     ));
 }

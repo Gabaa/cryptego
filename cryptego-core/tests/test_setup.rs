@@ -7,7 +7,7 @@ use cryptego_commit::{
     AdditiveCommitmentScheme, CommitmentScheme,
 };
 use cryptego_core::{
-    conn::ProtocolConnection,
+    transport::Transport,
     protocol::{
         poscv::VerifierChoice::{RevealInnerValues, RevealPermutationAndBlinding},
         setup::SetupError,
@@ -24,19 +24,19 @@ use crate::common::{
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<(), Box<dyn Error>>
 {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
     let handle: JoinHandle<Result<(), LocalProtocolConnectionError>> =
         std::thread::spawn(move || {
             let mut conn = conn2;
 
-            let pp = conn.recv_public_parameters()?;
+            let pp = conn.recv::<ParameterSet>()?;
 
             // Send actual commitments
             let (crs, _) = fake_commitments(&pp);
-            conn.send_commitments(&crs)?;
+            conn.send::<Vec<_>>(&crs)?;
             let (cms, _) = fake_commitments(&pp);
-            conn.send_commitments(&cms)?;
+            conn.send::<Vec<_>>(&cms)?;
 
             // Perform the proof iterations
             for _ in 0..20 {
@@ -50,17 +50,17 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
                     .iter()
                     .map(|v| PedersenCommitment::commit(&pp, v))
                     .collect::<(Vec<_>, Vec<_>)>();
-                conn.send_commitments(&faked_commitments)?;
+                conn.send::<Vec<_>>(&faked_commitments)?;
 
-                match conn.recv_choice()? {
+                match conn.recv()? {
                     RevealPermutationAndBlinding => {
                         // oh no. just do something.
-                        conn.send_permutation(&(0..40).collect::<Vec<_>>())?;
-                        conn.send_randomness(&randomness)?;
+                        conn.send(&(0..40).collect::<Vec<_>>())?;
+                        conn.send(&randomness)?;
                     }
                     RevealInnerValues => {
                         // this is what we prepared for!
-                        conn.send_openings(&faked_values, &randomness)?;
+                        conn.send(&(faked_values, randomness))?;
                     }
                 }
             }
@@ -68,7 +68,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
             panic!("we really shouldn't get here without setup failing!")
         });
 
-    let result = Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
@@ -82,19 +82,19 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
 
 #[test]
 fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
-    let (conn1, conn2) = LocalProtocolConnection::<PedersenCommitment>::new_pair();
+    let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
     let handle: JoinHandle<Result<(), LocalProtocolConnectionError>> =
         std::thread::spawn(move || {
             let mut conn = conn2;
 
-            let pp = conn.recv_public_parameters()?;
+            let pp = conn.recv::<ParameterSet>()?;
 
             // Send actual commitments
             let (crs, _) = fake_commitments(&pp);
-            conn.send_commitments(&crs)?;
+            conn.send::<Vec<_>>(&crs)?;
             let (cms, _) = fake_commitments(&pp);
-            conn.send_commitments(&cms)?;
+            conn.send::<Vec<_>>(&cms)?;
 
             // Perform the proof iterations
             for _ in 0..20 {
@@ -108,13 +108,13 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                 let added_commitments =
                     PedersenCommitment::add_all_commitments(&pp, &crs, &blinding_commitments);
 
-                conn.send_commitments(&added_commitments)?;
+                conn.send::<Vec<_>>(&added_commitments)?;
 
-                match conn.recv_choice()? {
+                match conn.recv()? {
                     RevealPermutationAndBlinding => {
                         // this is what we prepared for!
-                        conn.send_permutation(&(0..40).collect::<Vec<_>>())?;
-                        conn.send_randomness(&blinding_randomness)?;
+                        conn.send(&(0..40).collect::<Vec<_>>())?;
+                        conn.send(&blinding_randomness)?;
                     }
                     RevealInnerValues => {
                         // oh no. just do something.
@@ -122,7 +122,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                             .iter()
                             .map(|r| Value::from(*r as isize as u32))
                             .collect::<Vec<_>>();
-                        conn.send_openings(&faked_values, &blinding_randomness)?;
+                        conn.send(&(faked_values, blinding_randomness))?;
                     }
                 }
             }
@@ -130,7 +130,7 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
             panic!("we really shouldn't get here without setup failing!");
         });
 
-    let result = Protocol::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 

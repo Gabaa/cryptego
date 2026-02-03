@@ -2,98 +2,103 @@ use cryptego_commit::CommitmentScheme;
 use strum::IntoEnumIterator;
 
 use crate::{
-    transport::Transport,
-    model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
+    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
     protocol::Protocol,
+    transport::Transport,
 };
 
 impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
     pub fn perform_move(
         &mut self,
-        _origin: Position,
-        _destination: Position,
-        _piece: &FriendlyPiece<CS>,
-        _destination_piece: Option<&EnemyPiece<CS>>,
+        origin: Position,
+        destination: Position,
+        piece: &FriendlyPiece<CS>,
+        destination_piece: Option<&EnemyPiece<CS>>,
+        opponent_pp: CS::PublicParameters,
     ) -> Result<PlayOutput, PlayError<T::Error>> {
-        todo!()
+        // TODO: remember which commitments are already open
+
+        self.transport.send(&(origin, destination))?;
+        self.open_move(piece)?;
+
+        // TODO: if scout move, open rank
+
+        if let Some(enemy_piece) = destination_piece {
+            self.open_rank(piece)?;
+            let rank = piece.rank;
+            let enemy_rank = self.recv_rank_opening(&opponent_pp, enemy_piece)?;
+
+            let battle_outcome = rank
+                .wins_battle_against(enemy_rank)
+                .ok_or(PlayError::ImmobilePieceMoved)?;
+
+            return Ok(PlayOutput::BattleOutcome(battle_outcome));
+        }
+
+        Ok(PlayOutput::Move)
     }
 
     pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<T::Error>> {
+        let (origin, destination) = self.transport.recv::<(Position, Position)>()?;
+
         todo!()
     }
 
-    fn open_move(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<T::Error>> {
-        match piece {
-            Piece::Friendly(piece) => {
-                self.transport.send(&(
-                    piece.move_com.value().clone(),
-                    piece.move_com.randomness().clone(),
-                ))?;
-                Ok(())
-            }
-            Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
-        }
+    fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
+        self.transport.send(&(
+            piece.move_com.value().clone(),
+            piece.move_com.randomness().clone(),
+        ))?;
+        Ok(())
     }
 
-    fn _recv_move_opening(
+    fn recv_move_opening(
         &mut self,
         pp: &CS::PublicParameters,
-        piece: &Piece<CS>,
+        piece: &EnemyPiece<CS>,
     ) -> Result<bool, PlayError<T::Error>> {
-        match piece {
-            Piece::Enemy(enemy_piece) => {
-                let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
+        let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
 
-                if !CS::open(pp, &v, &r, &enemy_piece.move_com) {
-                    return Err(PlayError::InvalidCommitmentOpening);
-                }
-
-                v.try_into()
-                    .map_err(|_| PlayError::InvalidMoveCommitmentValue)
-            }
-            Piece::Friendly { .. } => Err(PlayError::MayNotReceiveFriendlyCommitmentOpening),
+        if !CS::open(pp, &v, &r, &piece.move_com) {
+            return Err(PlayError::InvalidCommitmentOpening);
         }
+
+        v.try_into()
+            .map_err(|_| PlayError::InvalidMoveCommitmentValue)
     }
 
-    fn open_rank(&mut self, piece: &Piece<CS>) -> Result<(), PlayError<T::Error>> {
-        match piece {
-            Piece::Friendly(piece) => {
-                self.transport.send(&(
-                    piece.rank_com.value().clone(),
-                    &piece.rank_com.randomness().clone(),
-                ))?;
-                Ok(())
-            }
-            Piece::Enemy { .. } => Err(PlayError::MayNotOpenEnemyCommitment),
-        }
+    fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
+        self.transport.send(&(
+            piece.rank_com.value().clone(),
+            &piece.rank_com.randomness().clone(),
+        ))?;
+        Ok(())
     }
 
-    fn _recv_rank_opening(
+    fn recv_rank_opening(
         &mut self,
         pp: &CS::PublicParameters,
-        piece: &Piece<CS>,
+        piece: &EnemyPiece<CS>,
     ) -> Result<Rank, PlayError<T::Error>> {
-        match piece {
-            Piece::Enemy(enemy_piece) => {
-                let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
+        let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
 
-                if !CS::open(pp, &v, &r, &enemy_piece.rank_com) {
-                    return Err(PlayError::InvalidCommitmentOpening);
-                }
-
-                let value: u32 = v
-                    .try_into()
-                    .map_err(|_| PlayError::InvalidRankCommitmentValue)?;
-                Rank::iter()
-                    .find(|rank| *rank as u32 == value)
-                    .ok_or(PlayError::InvalidRankCommitmentValue)
-            }
-            Piece::Friendly { .. } => Err(PlayError::MayNotReceiveFriendlyCommitmentOpening),
+        if !CS::open(pp, &v, &r, &piece.rank_com) {
+            return Err(PlayError::InvalidCommitmentOpening);
         }
+
+        let value: u32 = v
+            .try_into()
+            .map_err(|_| PlayError::InvalidRankCommitmentValue)?;
+        Rank::iter()
+            .find(|rank| *rank as u32 == value)
+            .ok_or(PlayError::InvalidRankCommitmentValue)
     }
 }
 
-pub struct PlayOutput {}
+pub enum PlayOutput {
+    Move,
+    BattleOutcome(BattleOutcome),
+}
 
 pub struct MoveOutput {}
 
@@ -112,11 +117,10 @@ pub enum PlayError<E> {
 
 #[cfg(test)]
 mod tests {
-    use cryptego_commit::pedersen::{Commitment, PedersenCommitment, Randomness, Value};
-    use rand::thread_rng;
+    use cryptego_commit::pedersen::{PedersenCommitment, Value};
 
     use super::*;
-    use crate::model::{KnownCommitment, Piece, Rank};
+    use crate::model::{KnownCommitment, Rank};
 
     struct MockTransport {}
 
@@ -147,34 +151,18 @@ mod tests {
         let vr = Value::from(true);
         let (cr, rr) = PedersenCommitment::commit(&pp, &vr);
 
-        let piece: Piece<PedersenCommitment> = Piece::new_friendly(
-            Rank::Marshall,
-            KnownCommitment::new(vm, rm, cm),
-            KnownCommitment::new(vr, rr, cr),
-        );
+        let rank = Rank::Marshall;
+        let move_com = KnownCommitment::new(vm, rm, cm);
+        let rank_com = KnownCommitment::new(vr, rr, cr);
+        let piece = FriendlyPiece::<PedersenCommitment> {
+            rank,
+            move_com,
+            rank_com,
+        };
 
         let mut protocol = Protocol::new(MockTransport::new());
 
         assert!(matches!(protocol.open_move(&piece), Ok(())));
         assert!(matches!(protocol.open_rank(&piece), Ok(())));
-    }
-
-    #[test]
-    fn cant_open_enemy_commitments() {
-        let enemy_piece: Piece<PedersenCommitment> = Piece::new_enemy(
-            Commitment::random(&mut thread_rng()),
-            Commitment::random(&mut thread_rng()),
-        );
-
-        let mut protocol = Protocol::new(MockTransport::new());
-
-        assert!(matches!(
-            protocol.open_move(&enemy_piece),
-            Err(PlayError::MayNotOpenEnemyCommitment)
-        ));
-        assert!(matches!(
-            protocol.open_rank(&enemy_piece),
-            Err(PlayError::MayNotOpenEnemyCommitment)
-        ));
     }
 }

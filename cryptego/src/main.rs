@@ -1,9 +1,9 @@
 mod conn;
 mod eventhandler;
-mod state;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
@@ -13,7 +13,6 @@ use cryptego_core::{
 };
 use eventhandler::GameEventHandler;
 use ggez::{event, ContextBuilder};
-use state::GameState;
 
 #[derive(Parser, Debug)]
 struct Args {
@@ -33,13 +32,12 @@ fn main() -> Result<()> {
     };
 
     println!("Performing setup. starting_player={starting_player}");
-    let mut protocol = Protocol::new(conn);
+    let mut protocol: Protocol<PedersenCommitment, conn::CborTcpTransport> = Protocol::new(conn);
     let setup_output = protocol.setup(starting_player, &DEFAULT_PIECE_SETUP)?;
 
     let (mut ctx, event_loop) = ContextBuilder::new("cryptego", "Gabaa").build()?;
 
-    let state = GameState::new(protocol, setup_output);
-    let event_handler = GameEventHandler::new(state, &mut ctx);
+    let event_handler = GameEventHandler::new(&mut ctx);
 
     event::run(ctx, event_loop, event_handler);
 }

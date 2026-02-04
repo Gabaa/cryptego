@@ -7,16 +7,11 @@ use ggez::{
 
 pub struct GameEventHandler {
     gui: Gui,
-    // TODO: Folding GameState into GameEventHandler
-    _state: crate::state::GameState,
 }
 
 impl GameEventHandler {
-    pub fn new(state: crate::state::GameState, ctx: &mut Context) -> GameEventHandler {
-        GameEventHandler {
-            _state: state,
-            gui: Gui::new(ctx),
-        }
+    pub fn new(ctx: &mut Context) -> GameEventHandler {
+        GameEventHandler { gui: Gui::new(ctx) }
     }
 }
 

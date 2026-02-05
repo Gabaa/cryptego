@@ -1,10 +1,13 @@
 //! Game state and logic.
 
-use std::{cmp::Ordering, collections::HashMap, error::Error};
+use std::{collections::HashMap, error::Error};
 
 use cryptego_commit::CommitmentScheme;
 
-use crate::model::{EnemyPiece, Piece, Position, Rank};
+use crate::{
+    model::{Piece, Position, Rank},
+    protocol::setup::SetupOutput,
+};
 
 /// Holds the game state
 pub struct GameState<CS: CommitmentScheme> {
@@ -14,6 +17,14 @@ pub struct GameState<CS: CommitmentScheme> {
 }
 
 impl<CS: CommitmentScheme> GameState<CS> {
+    pub fn from_setup_output(setup_output: SetupOutput<CS>) -> Self {
+        GameState {
+            pp: setup_output.pp,
+            opponent_pp: setup_output.opponent_pp,
+            pieces: setup_output.piece_map,
+        }
+    }
+
     pub fn is_move_legal(&self, origin: Position, destination: Position) -> bool {
         todo!()
     }

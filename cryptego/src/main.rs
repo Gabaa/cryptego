@@ -1,11 +1,10 @@
 mod transport;
 
-use std::{
-    io,
-    net::{TcpListener, TcpStream},
-};
+use std::{io, mem::swap, net::TcpListener};
 
+use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
+    game::GameState,
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
@@ -32,13 +31,23 @@ enum CryptegoApp {
     Initial,
     // Hosting
     Host {},
-    HostListening { listener: TcpListener },
+    HostListening {
+        listener: TcpListener,
+    },
     // Joining
-    Join { addr: String },
+    Join {
+        addr: String,
+    },
     // Connected, ready for setup.
-    Connected { stream: TcpStream },
+    Connected {
+        protocol: Protocol<PedersenCommitment, CborTcpTransport>,
+        starting_player: bool,
+    },
     // Setup completed, ready for play.
-    Play {},
+    Play {
+        protocol: Protocol<PedersenCommitment, CborTcpTransport>,
+        game_state: Box<GameState<PedersenCommitment>>,
+    },
 }
 
 impl CryptegoApp {
@@ -84,7 +93,12 @@ impl eframe::App for CryptegoApp {
             CryptegoApp::HostListening { ref listener } => {
                 match listener.accept() {
                     Ok((stream, _addr)) => {
-                        *self = CryptegoApp::Connected { stream };
+                        stream.set_nonblocking(false).unwrap();
+                        let transport = CborTcpTransport::new(stream).unwrap();
+                        *self = CryptegoApp::Connected {
+                            protocol: Protocol::new(transport),
+                            starting_player: true,
+                        };
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                         // TODO: do not unwrap
@@ -106,7 +120,12 @@ impl eframe::App for CryptegoApp {
                     ui.text_edit_singleline(addr);
                     if ui.button("Join").clicked() {
                         let stream = std::net::TcpStream::connect(&*addr).unwrap();
-                        return Some(CryptegoApp::Connected { stream });
+                        stream.set_nonblocking(false).unwrap();
+                        let transport = CborTcpTransport::new(stream).unwrap();
+                        return Some(CryptegoApp::Connected {
+                            protocol: Protocol::new(transport),
+                            starting_player: false,
+                        });
                     }
                     if ui.button("Back").clicked() {
                         return Some(CryptegoApp::Initial);
@@ -119,18 +138,48 @@ impl eframe::App for CryptegoApp {
                     *self = state;
                 }
             }
-            CryptegoApp::Connected { stream } => {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            CryptegoApp::Connected {
+                protocol,
+                starting_player,
+            } => {
+                let response = egui::CentralPanel::default().show(ctx, |ui| {
                     // TODO: do not unwrap
                     ui.heading("Connected!");
-                    ui.label(stream.peer_addr().unwrap().to_string());
+
+                    if ui.button("Setup").clicked() {
+                        let setup_output = protocol
+                            .setup(*starting_player, &DEFAULT_PIECE_SETUP)
+                            .unwrap();
+                        let game_state = Box::new(GameState::from_setup_output(setup_output));
+                        return Some(|protocol| CryptegoApp::Play {
+                            protocol,
+                            game_state,
+                        });
+                    }
 
                     if ui.button("Quit").clicked() {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
+
+                    None
+                });
+
+                if let Some(f) = response.inner {
+                    let mut state = CryptegoApp::Initial;
+                    swap(&mut state, self);
+
+                    let CryptegoApp::Connected { protocol, .. } = state else {
+                        unreachable!()
+                    };
+
+                    *self = f(protocol);
+                }
+            }
+            CryptegoApp::Play { .. } => {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.heading("READY TO PLAY");
                 });
             }
-            CryptegoApp::Play { .. } => todo!(),
         }
     }
 }

@@ -184,22 +184,6 @@ impl eframe::App for CryptegoApp {
     }
 }
 
-fn connect_to_host(
-    addr: String,
-) -> Result<transport::CborTcpTransport, transport::ConnectionError> {
-    let stream = std::net::TcpStream::connect(&addr)?;
-    println!("Connected to {addr}");
-    Ok(transport::CborTcpTransport::new(stream)?)
-}
-
-fn host() -> Result<transport::CborTcpTransport, transport::ConnectionError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    println!("Listening on {}", listener.local_addr()?);
-    let (stream, addr) = listener.accept()?;
-    println!("Connected to {addr}");
-    Ok(transport::CborTcpTransport::new(stream)?)
-}
-
 #[rustfmt::skip]
 pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
     Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner,

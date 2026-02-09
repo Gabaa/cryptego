@@ -1,6 +1,7 @@
 mod transport;
+mod widgets;
 
-use std::{io, mem::swap, net::TcpListener, sync::Arc};
+use std::{io, mem::swap, net::TcpListener};
 
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
@@ -13,7 +14,7 @@ use cryptego_core::{
 };
 use eframe::egui;
 
-use crate::transport::CborTcpTransport;
+use crate::{transport::CborTcpTransport, widgets::Board};
 
 fn main() -> Result<(), eframe::Error> {
     // TODO: add networking thread with channels
@@ -164,7 +165,7 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Play { .. } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.heading("READY TO PLAY");
+                    ui.add(Board::new("board"));
                 });
             }
         }

@@ -1,31 +1,39 @@
-use std::hash::Hash;
+use eframe::egui::{pos2, vec2, Color32, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
-use eframe::egui::{vec2, Color32, Grid, Id, Response, Sense, StrokeKind, Ui, Widget};
-
-pub struct Board {
-    id: Id,
-}
+pub struct Board {}
 
 impl Board {
-    pub fn new(id_salt: impl Hash) -> Board {
-        Board {
-            id: Id::new(id_salt),
-        }
+    pub fn new() -> Board {
+        Board {}
     }
-}
 
-impl Widget for Board {
-    fn ui(self, ui: &mut Ui) -> Response {
-        Grid::new(self.id.with("grid"))
-            .show(ui, |ui| {
-                for _ in 0..10 {
-                    for _ in 0..10 {
-                        ui.add(Square {});
-                    }
-                    ui.end_row();
-                }
-            })
-            .response
+    pub fn show(&mut self, ui: &mut Ui) {
+        let rect = ui.available_rect_before_wrap();
+        let size = f32::min(rect.width(), rect.height());
+        let line_space = size / 10.0;
+
+        for i in 0..=10 {
+            let offset = i as f32 * line_space;
+            let painter = ui.painter();
+
+            // Vertical lines
+            painter.line_segment(
+                [
+                    pos2(rect.min.x + offset, rect.min.y),
+                    pos2(rect.min.x + offset, rect.min.y + size),
+                ],
+                Stroke::new(1.0, Color32::WHITE),
+            );
+
+            // Horizontal lines
+            painter.line_segment(
+                [
+                    pos2(rect.min.x, rect.min.y + offset),
+                    pos2(rect.min.x + size, rect.min.y + offset),
+                ],
+                Stroke::new(1.0, Color32::WHITE),
+            );
+        }
     }
 }
 

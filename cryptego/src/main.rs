@@ -58,6 +58,12 @@ impl eframe::App for CryptegoApp {
                             addr: String::new(),
                         }
                     }
+
+                    #[cfg(debug_assertions)]
+                    if ui.button("Debug").clicked() {
+                        self.state = AppState::Debug;
+                    }
+
                     if ui.button("Quit").clicked() {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -165,7 +171,13 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Play { .. } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.add(Board::new("board"));
+                    Board::new().show(ui);
+                });
+            }
+            #[cfg(debug_assertions)]
+            AppState::Debug => {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    Board::new().show(ui);
                 });
             }
         }
@@ -193,6 +205,8 @@ enum AppState {
         protocol: Protocol<PedersenCommitment, CborTcpTransport>,
         game_state: Box<GameState<PedersenCommitment>>,
     },
+    #[cfg(debug_assertions)]
+    Debug,
 }
 
 #[rustfmt::skip]

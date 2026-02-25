@@ -1,18 +1,18 @@
 use std::hash::Hash;
 
-use cryptego_commit::CommitmentScheme;
-use cryptego_core::{game::GameState, model::Position};
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+use cryptego_core::{game::GameState, model::Position, transport::Transport};
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 
-pub struct Board<'a, CS: CommitmentScheme> {
+pub struct Board<'a, CS: CommitmentScheme, T: Transport> {
     id: Id,
-    game_state: &'a mut GameState<CS>,
+    game_state: &'a mut GameState<CS, T>,
 }
 
-impl<'a, CS: CommitmentScheme> Board<'a, CS> {
-    pub fn new(id_source: impl Hash, game_state: &'a mut GameState<CS>) -> Board<'a, CS> {
+impl<'a, CS: AdditiveCommitmentScheme, T: Transport> Board<'a, CS, T> {
+    pub fn new(id_source: impl Hash, game_state: &'a mut GameState<CS, T>) -> Board<'a, CS, T> {
         Board {
             id: Id::new(id_source),
             game_state,

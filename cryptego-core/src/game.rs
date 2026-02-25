@@ -2,25 +2,35 @@
 
 use std::{collections::HashMap, error::Error};
 
-use cryptego_commit::CommitmentScheme;
+use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
 use crate::{
     model::{Piece, Position, Rank},
-    protocol::setup::SetupOutput,
+    protocol::{setup::SetupOutput, Protocol},
+    transport::Transport,
 };
 
-/// Holds the game state
-pub struct GameState<CS: CommitmentScheme> {
-    pp: CS::PublicParameters,
-    opponent_pp: CS::PublicParameters,
+/// The main entrypoint for a live game.
+///
+/// - Holds the game state.
+/// - Sends and receives messages (delegating to the protocol).
+/// - Checks move validity.
+pub struct GameState<CS: CommitmentScheme, T: Transport> {
+    protocol: Protocol<CS, T>,
+    commit_ctx: CommitmentContext<CS>,
+    is_my_turn: bool,
     pieces: HashMap<Position, Piece<CS>>,
 }
 
-impl<CS: CommitmentScheme> GameState<CS> {
-    pub fn from_setup_output(setup_output: SetupOutput<CS>) -> Self {
+impl<CS: AdditiveCommitmentScheme, T: Transport> GameState<CS, T> {
+    pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>, is_my_turn: bool) -> Self {
         GameState {
-            pp: setup_output.pp,
-            opponent_pp: setup_output.opponent_pp,
+            protocol,
+            commit_ctx: CommitmentContext {
+                pp_own: setup_output.pp,
+                pp_peer: setup_output.opponent_pp,
+            },
+            is_my_turn,
             pieces: setup_output.piece_map,
         }
     }
@@ -48,6 +58,12 @@ impl<CS: CommitmentScheme> GameState<CS> {
     ) -> Result<(), Box<dyn Error>> {
         todo!()
     }
+}
+
+#[derive(Debug)]
+pub struct CommitmentContext<CS: CommitmentScheme> {
+    pp_own: CS::PublicParameters,
+    pp_peer: CS::PublicParameters,
 }
 
 #[cfg(test)]

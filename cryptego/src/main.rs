@@ -153,10 +153,14 @@ impl eframe::App for CryptegoApp {
                         let setup_output = protocol
                             .setup(*starting_player, &DEFAULT_PIECE_SETUP)
                             .unwrap();
-                        let game_state = Box::new(GameState::from_setup_output(setup_output));
-                        return Some(|protocol| AppState::Play {
-                            protocol,
-                            game_state,
+
+                        let is_my_turn = *starting_player;
+                        return Some(move |protocol| AppState::Play {
+                            game_state: Box::new(GameState::new(
+                                protocol,
+                                setup_output,
+                                is_my_turn,
+                            )),
                         });
                     }
 
@@ -211,12 +215,11 @@ enum AppState {
     },
     // Setup completed, ready for play.
     Play {
-        protocol: Protocol<PedersenCommitment, TcpTransport>,
-        game_state: Box<GameState<PedersenCommitment>>,
+        game_state: Box<GameState<PedersenCommitment, TcpTransport>>,
     },
     #[cfg(feature = "debug_client")]
     Debug {
-        game_state: GameState<debug_client::FakeCommit>,
+        game_state: GameState<debug_client::FakeCommit, debug_client::FakeTransport>,
     },
 }
 
@@ -230,19 +233,20 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
 
 #[cfg(feature = "debug_client")]
 mod debug_client {
-    use std::{collections::HashMap, ops::Add};
+    use std::{collections::HashMap, io, ops::Add};
 
-    use cryptego_commit::CommitmentScheme;
+    use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use cryptego_core::{
         game::GameState,
         model::{KnownCommitment, Piece, Position},
-        protocol::setup::SetupOutput,
+        protocol::{setup::SetupOutput, Protocol},
+        transport::Transport,
     };
     use serde::{Deserialize, Serialize};
 
     use crate::DEFAULT_PIECE_SETUP;
 
-    pub fn make_game_state() -> GameState<FakeCommit> {
+    pub fn make_game_state() -> GameState<FakeCommit, FakeTransport> {
         let mut piece_map = HashMap::new();
 
         for (i, rank) in DEFAULT_PIECE_SETUP.into_iter().enumerate() {
@@ -257,11 +261,15 @@ mod debug_client {
             piece_map.insert(position, friendly_piece);
         }
 
-        GameState::<FakeCommit>::from_setup_output(SetupOutput {
-            pp: (),
-            opponent_pp: (),
-            piece_map,
-        })
+        GameState::<FakeCommit, FakeTransport>::new(
+            Protocol::new(FakeTransport {}),
+            SetupOutput {
+                pp: (),
+                opponent_pp: (),
+                piece_map,
+            },
+            true,
+        )
     }
 
     #[derive(Default, Debug)]
@@ -295,6 +303,31 @@ mod debug_client {
             value: &Self::Value,
         ) -> (Self::Commitment, Self::Randomness) {
             (value.0, ())
+        }
+    }
+
+    impl AdditiveCommitmentScheme for FakeCommit {
+        fn add_values(
+            _pp: &Self::PublicParameters,
+            v1: &Self::Value,
+            v2: &Self::Value,
+        ) -> Self::Value {
+            Value(v1.0 + v2.0)
+        }
+
+        fn add_randomness(
+            _pp: &Self::PublicParameters,
+            _r1: &Self::Randomness,
+            _r2: &Self::Randomness,
+        ) -> Self::Randomness {
+        }
+
+        fn add_commitments(
+            _pp: &Self::PublicParameters,
+            c: &Self::Commitment,
+            d: &Self::Commitment,
+        ) -> Self::Commitment {
+            c + d
         }
     }
 
@@ -334,6 +367,20 @@ mod debug_client {
     impl From<Value> for u32 {
         fn from(value: Value) -> Self {
             value.0
+        }
+    }
+
+    pub struct FakeTransport {}
+
+    impl Transport for FakeTransport {
+        type Error = io::Error;
+
+        fn recv<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+            todo!()
+        }
+
+        fn send<T: Serialize>(&mut self, _message: &T) -> Result<(), Self::Error> {
+            todo!()
         }
     }
 }

@@ -67,7 +67,9 @@ impl eframe::App for CryptegoApp {
 
                         #[cfg(feature = "debug_client")]
                         if ui.selectable_label(false, "Debug").clicked() {
-                            self.state = AppState::Debug;
+                            self.state = AppState::Debug {
+                                game_state: debug_client::make_game_state(),
+                            };
                         }
 
                         if ui.selectable_label(false, "Quit").clicked() {
@@ -182,11 +184,9 @@ impl eframe::App for CryptegoApp {
                 });
             }
             #[cfg(feature = "debug_client")]
-            AppState::Debug => {
-                let game_state = debug_client::make_game_state();
-
+            AppState::Debug { game_state } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    Board::new("board_debug", &game_state).show(ui);
+                    Board::new("board_debug", game_state).show(ui);
                 });
             }
         }
@@ -215,7 +215,9 @@ enum AppState {
         game_state: Box<GameState<PedersenCommitment>>,
     },
     #[cfg(feature = "debug_client")]
-    Debug,
+    Debug {
+        game_state: GameState<debug_client::FakeCommit>,
+    },
 }
 
 #[rustfmt::skip]

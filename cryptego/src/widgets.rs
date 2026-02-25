@@ -8,11 +8,11 @@ use eframe::egui::{
 
 pub struct Board<'a, CS: CommitmentScheme> {
     id: Id,
-    game_state: &'a GameState<CS>,
+    game_state: &'a mut GameState<CS>,
 }
 
 impl<'a, CS: CommitmentScheme> Board<'a, CS> {
-    pub fn new(id_source: impl Hash, game_state: &'a GameState<CS>) -> Board<'a, CS> {
+    pub fn new(id_source: impl Hash, game_state: &'a mut GameState<CS>) -> Board<'a, CS> {
         Board {
             id: Id::new(id_source),
             game_state,
@@ -22,35 +22,52 @@ impl<'a, CS: CommitmentScheme> Board<'a, CS> {
     pub fn show(&mut self, ui: &mut Ui) {
         const CELL_SPACING: f32 = 4.0;
         ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING);
+        const FRAME_PADDING: f32 = 0.0;
+        let frame = Frame::default().inner_margin(FRAME_PADDING);
 
         let rect = ui.available_rect_before_wrap();
-        let size = f32::min(rect.width(), rect.height()) - 9.0 * CELL_SPACING;
+        let size =
+            f32::min(rect.width(), rect.height()) - 10.0 * (CELL_SPACING + 2.0 * FRAME_PADDING);
         let space_size = size / 10.0;
 
-        let frame = Frame::default();
+        let mut origin = None;
+        let mut destination = None;
 
-        // TODO: make drag-and-drop
         ui.scope(|ui| {
             ui.visuals_mut().widgets.inactive.bg_fill = Color32::TRANSPARENT;
 
             Grid::new(self.id.with("grid")).show(ui, |ui| {
                 for row in 0..10 {
                     for col in 0..10 {
-                        let (_, _) = ui.dnd_drop_zone::<(), _>(frame, |ui| {
+                        let position = Position(row, col);
+                        let (_, dropped_payload) = ui.dnd_drop_zone::<Position, _>(frame, |ui| {
                             ui.set_min_size(Vec2::splat(space_size));
 
-                            let position = Position(row, col);
                             if let Some(piece) = self.game_state.piece_at(position) {
-                                ui.dnd_drag_source(self.id.with(("piece", position)), (), |ui| {
-                                    ui.add(Piece::from_model(piece, position));
-                                });
+                                ui.dnd_drag_source(
+                                    self.id.with(("piece", position)),
+                                    position,
+                                    |ui| {
+                                        ui.take_available_space();
+                                        ui.add(Piece::from_model(piece, position));
+                                    },
+                                );
                             }
                         });
+
+                        if let Some(dropped_payload) = dropped_payload {
+                            origin = Some(*dropped_payload);
+                            destination = Some(position);
+                        }
                     }
                     ui.end_row();
                 }
             });
         });
+
+        if let (Some(origin), Some(destination)) = (origin, destination) {
+            self.game_state.apply_move(origin, destination).unwrap();
+        }
     }
 }
 
@@ -97,6 +114,6 @@ impl Widget for Piece {
             ui.visuals().text_color(),
         );
 
-        ui.interact(rect, Id::new(self.position), Sense::click_and_drag())
+        ui.interact(rect, Id::new(self.position), Sense::empty())
     }
 }

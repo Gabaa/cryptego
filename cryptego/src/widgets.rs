@@ -1,57 +1,102 @@
-use eframe::egui::{pos2, vec2, Color32, Response, Sense, Stroke, StrokeKind, Ui, Widget};
+use std::hash::Hash;
 
-pub struct Board {}
+use cryptego_commit::CommitmentScheme;
+use cryptego_core::{game::GameState, model::Position};
+use eframe::egui::{
+    Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
+};
 
-impl Board {
-    pub fn new() -> Board {
-        Board {}
+pub struct Board<'a, CS: CommitmentScheme> {
+    id: Id,
+    game_state: &'a GameState<CS>,
+}
+
+impl<'a, CS: CommitmentScheme> Board<'a, CS> {
+    pub fn new(id_source: impl Hash, game_state: &'a GameState<CS>) -> Board<'a, CS> {
+        Board {
+            id: Id::new(id_source),
+            game_state,
+        }
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
+        const CELL_SPACING: f32 = 4.0;
+        ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING);
+
         let rect = ui.available_rect_before_wrap();
-        let size = f32::min(rect.width(), rect.height());
-        let line_space = size / 10.0;
+        let size = f32::min(rect.width(), rect.height()) - 9.0 * CELL_SPACING;
+        let space_size = size / 10.0;
 
-        for i in 0..=10 {
-            let offset = i as f32 * line_space;
-            let painter = ui.painter();
+        let frame = Frame::default();
 
-            // Vertical lines
-            painter.line_segment(
-                [
-                    pos2(rect.min.x + offset, rect.min.y),
-                    pos2(rect.min.x + offset, rect.min.y + size),
-                ],
-                Stroke::new(1.0, Color32::WHITE),
-            );
+        // TODO: make drag-and-drop
+        ui.scope(|ui| {
+            ui.visuals_mut().widgets.inactive.bg_fill = Color32::TRANSPARENT;
 
-            // Horizontal lines
-            painter.line_segment(
-                [
-                    pos2(rect.min.x, rect.min.y + offset),
-                    pos2(rect.min.x + size, rect.min.y + offset),
-                ],
-                Stroke::new(1.0, Color32::WHITE),
-            );
+            Grid::new(self.id.with("grid")).show(ui, |ui| {
+                for row in 0..10 {
+                    for col in 0..10 {
+                        let (_, _) = ui.dnd_drop_zone::<(), _>(frame, |ui| {
+                            ui.set_min_size(Vec2::splat(space_size));
+
+                            let position = Position(row, col);
+                            if let Some(piece) = self.game_state.piece_at(position) {
+                                ui.dnd_drag_source(self.id.with(("piece", position)), (), |ui| {
+                                    ui.add(Piece::from_model(piece, position));
+                                });
+                            }
+                        });
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+    }
+}
+
+pub struct Piece {
+    rank: String,
+    position: Position,
+}
+
+impl Piece {
+    fn from_model<CS: CommitmentScheme>(
+        p: &cryptego_core::model::Piece<CS>,
+        position: Position,
+    ) -> Piece {
+        match p {
+            cryptego_core::model::Piece::Friendly(friendly_piece) => Piece {
+                rank: friendly_piece.rank.to_string(),
+                position,
+            },
+            cryptego_core::model::Piece::Enemy(_enemy_piece) => Piece {
+                rank: "?".to_string(),
+                position,
+            },
         }
     }
 }
 
-pub struct Square {}
-
-impl Widget for Square {
+impl Widget for Piece {
     fn ui(self, ui: &mut Ui) -> Response {
-        let (id, rect) = ui.allocate_space(vec2(50.0, 50.0));
+        let rect = ui.available_rect_before_wrap();
 
         let painter = ui.painter_at(rect);
         painter.rect(
             rect,
             5.0,
-            Color32::from_rgb(0, 255, 0),
-            (1.0, Color32::from_rgb(0, 0, 0)),
+            Color32::BLACK,
+            (1.0, ui.visuals().text_color()),
             StrokeKind::Inside,
         );
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            self.rank,
+            FontId::proportional(12.0),
+            ui.visuals().text_color(),
+        );
 
-        ui.interact(rect, id, Sense::click())
+        ui.interact(rect, Id::new(self.position), Sense::click_and_drag())
     }
 }

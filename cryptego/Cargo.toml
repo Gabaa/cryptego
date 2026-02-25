@@ -3,6 +3,9 @@ name = "cryptego"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+debug_client = []
+
 [dependencies]
 cryptego-core = { workspace = true }
 cryptego-commit = { workspace = true }

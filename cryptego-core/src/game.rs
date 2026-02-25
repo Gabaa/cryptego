@@ -25,6 +25,10 @@ impl<CS: CommitmentScheme> GameState<CS> {
         }
     }
 
+    pub fn piece_at(&self, position: Position) -> Option<&Piece<CS>> {
+        self.pieces.get(&position)
+    }
+
     pub fn is_move_legal(&self, origin: Position, destination: Position) -> bool {
         todo!()
     }

@@ -49,24 +49,31 @@ impl eframe::App for CryptegoApp {
         match &mut self.state {
             AppState::Initial => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.heading("Hello, World!");
-                    if ui.button("Host").clicked() {
-                        self.state = AppState::Host {}
-                    }
-                    if ui.button("Join").clicked() {
-                        self.state = AppState::Join {
-                            addr: String::new(),
+                    ui.vertical_centered(|ui| {
+                        ui.heading("Cryptego!");
+                        ui.label("Stratego, but with crypto!");
+
+                        ui.separator();
+
+                        if ui.selectable_label(false, "Host").clicked() {
+                            self.state = AppState::Host {}
                         }
-                    }
 
-                    #[cfg(debug_assertions)]
-                    if ui.button("Debug").clicked() {
-                        self.state = AppState::Debug;
-                    }
+                        if ui.selectable_label(false, "Join").clicked() {
+                            self.state = AppState::Join {
+                                addr: String::new(),
+                            }
+                        }
 
-                    if ui.button("Quit").clicked() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
+                        #[cfg(feature = "debug_client")]
+                        if ui.selectable_label(false, "Debug").clicked() {
+                            self.state = AppState::Debug;
+                        }
+
+                        if ui.selectable_label(false, "Quit").clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
                 });
             }
             AppState::Host { .. } => {
@@ -169,15 +176,17 @@ impl eframe::App for CryptegoApp {
                     self.state = f(protocol);
                 }
             }
-            AppState::Play { .. } => {
+            AppState::Play { game_state, .. } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    Board::new().show(ui);
+                    Board::new("board", game_state).show(ui);
                 });
             }
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "debug_client")]
             AppState::Debug => {
+                let game_state = debug_client::make_game_state();
+
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    Board::new().show(ui);
+                    Board::new("board_debug", &game_state).show(ui);
                 });
             }
         }
@@ -205,7 +214,7 @@ enum AppState {
         protocol: Protocol<PedersenCommitment, CborTcpTransport>,
         game_state: Box<GameState<PedersenCommitment>>,
     },
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "debug_client")]
     Debug,
 }
 
@@ -216,3 +225,113 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
     Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout,
     Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain,
 ];
+
+#[cfg(feature = "debug_client")]
+mod debug_client {
+    use std::{collections::HashMap, ops::Add};
+
+    use cryptego_commit::CommitmentScheme;
+    use cryptego_core::{
+        game::GameState,
+        model::{KnownCommitment, Piece, Position},
+        protocol::setup::SetupOutput,
+    };
+    use serde::{Deserialize, Serialize};
+
+    use crate::DEFAULT_PIECE_SETUP;
+
+    pub fn make_game_state() -> GameState<FakeCommit> {
+        let mut piece_map = HashMap::new();
+
+        for (i, rank) in DEFAULT_PIECE_SETUP.into_iter().enumerate() {
+            let rank_value = rank as u32;
+            let move_value = rank.can_move() as u32;
+            let friendly_piece = Piece::new_friendly(
+                rank,
+                KnownCommitment::<FakeCommit>::new(Value(move_value), (), move_value),
+                KnownCommitment::<FakeCommit>::new(Value(rank_value), (), rank_value),
+            );
+            let position = Position(i % 10, i / 10);
+            piece_map.insert(position, friendly_piece);
+        }
+
+        GameState::<FakeCommit>::from_setup_output(SetupOutput {
+            pp: (),
+            opponent_pp: (),
+            piece_map,
+        })
+    }
+
+    #[derive(Default, Debug)]
+    pub struct FakeCommit;
+
+    impl CommitmentScheme for FakeCommit {
+        type Randomness = ();
+
+        type Commitment = u32;
+
+        type Value = Value;
+
+        type PublicParameters = ();
+
+        fn generate_public_parameters(_security_parameter: usize) -> Self::PublicParameters {}
+
+        fn check_public_parameters(_pp: &Self::PublicParameters) -> bool {
+            true
+        }
+
+        fn commit_with_randomness(
+            _pp: &Self::PublicParameters,
+            value: &Self::Value,
+            _randomness: &Self::Randomness,
+        ) -> Self::Commitment {
+            value.0
+        }
+
+        fn commit(
+            _pp: &Self::PublicParameters,
+            value: &Self::Value,
+        ) -> (Self::Commitment, Self::Randomness) {
+            (value.0, ())
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, Deserialize, Serialize, Hash, PartialEq, Eq)]
+    pub struct Value(u32);
+
+    impl Add for Value {
+        type Output = Value;
+
+        fn add(self, rhs: Self) -> Self::Output {
+            Value(self.0 + rhs.0)
+        }
+    }
+
+    impl From<bool> for Value {
+        fn from(value: bool) -> Self {
+            Value(value as u32)
+        }
+    }
+
+    impl From<u32> for Value {
+        fn from(value: u32) -> Self {
+            Value(value)
+        }
+    }
+
+    impl From<Value> for bool {
+        fn from(value: Value) -> bool {
+            match value.0 {
+                0 => false,
+                1 => true,
+                _ => panic!("aaah"),
+            }
+        }
+    }
+
+    impl From<Value> for u32 {
+        fn from(value: Value) -> Self {
+            value.0
+        }
+    }
+}

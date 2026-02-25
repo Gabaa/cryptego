@@ -2,21 +2,21 @@ use std::{io::Read, net::TcpStream, time::Duration};
 
 use cryptego_core::transport::Transport;
 
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;
 
 #[derive(Debug)]
-pub struct CborTcpTransport {
+pub struct TcpTransport {
     stream: TcpStream,
 }
 
-impl CborTcpTransport {
+impl TcpTransport {
     pub fn new(stream: TcpStream) -> Result<Self, std::io::Error> {
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        Ok(CborTcpTransport { stream })
+        Ok(TcpTransport { stream })
     }
 
     fn read_object<T: DeserializeOwned>(
@@ -34,7 +34,7 @@ impl CborTcpTransport {
     }
 }
 
-impl Transport for CborTcpTransport {
+impl Transport for TcpTransport {
     type Error = ConnectionError;
 
     fn recv<T: DeserializeOwned>(&mut self) -> Result<T, Self::Error> {

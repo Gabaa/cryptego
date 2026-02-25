@@ -1,4 +1,3 @@
-mod transport;
 mod widgets;
 
 use std::{io, mem::swap, net::TcpListener};
@@ -12,9 +11,10 @@ use cryptego_core::{
     },
     protocol::Protocol,
 };
+use cryptego_transport::TcpTransport;
 use eframe::egui;
 
-use crate::{transport::CborTcpTransport, widgets::Board};
+use crate::widgets::Board;
 
 fn main() -> Result<(), eframe::Error> {
     // TODO: add networking thread with channels
@@ -95,7 +95,7 @@ impl eframe::App for CryptegoApp {
                 match listener.accept() {
                     Ok((stream, _addr)) => {
                         stream.set_nonblocking(false).unwrap();
-                        let transport = CborTcpTransport::new(stream).unwrap();
+                        let transport = TcpTransport::new(stream).unwrap();
                         self.state = AppState::Connected {
                             protocol: Protocol::new(transport),
                             starting_player: true,
@@ -122,7 +122,7 @@ impl eframe::App for CryptegoApp {
                     if ui.button("Join").clicked() {
                         let stream = std::net::TcpStream::connect(&*addr).unwrap();
                         stream.set_nonblocking(false).unwrap();
-                        let transport = CborTcpTransport::new(stream).unwrap();
+                        let transport = TcpTransport::new(stream).unwrap();
                         return Some(AppState::Connected {
                             protocol: Protocol::new(transport),
                             starting_player: false,
@@ -206,12 +206,12 @@ enum AppState {
     },
     // Connected, ready for setup.
     Connected {
-        protocol: Protocol<PedersenCommitment, CborTcpTransport>,
+        protocol: Protocol<PedersenCommitment, TcpTransport>,
         starting_player: bool,
     },
     // Setup completed, ready for play.
     Play {
-        protocol: Protocol<PedersenCommitment, CborTcpTransport>,
+        protocol: Protocol<PedersenCommitment, TcpTransport>,
         game_state: Box<GameState<PedersenCommitment>>,
     },
     #[cfg(feature = "debug_client")]

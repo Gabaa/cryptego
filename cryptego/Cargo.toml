@@ -9,12 +9,9 @@ debug_client = []
 [dependencies]
 cryptego-core = { workspace = true }
 cryptego-commit = { workspace = true }
+cryptego-transport = { workspace = true }
 
-anyhow = { workspace = true }
-thiserror = { workspace = true }
 serde = { workspace = true }
-ciborium = { workspace = true }
-
 eframe = { workspace = true }
 
 [dev-dependencies]

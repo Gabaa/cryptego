@@ -886,14 +886,12 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 name = "cryptego"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "ciborium",
  "cryptego-commit",
  "cryptego-core",
+ "cryptego-transport",
  "eframe",
  "rand",
  "serde",
- "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -916,6 +914,17 @@ dependencies = [
  "rand",
  "serde",
  "strum",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "cryptego-transport"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ciborium",
+ "cryptego-core",
+ "serde",
  "thiserror 2.0.18",
 ]
 

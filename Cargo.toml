@@ -1,5 +1,5 @@
 [workspace]
-members = ["cryptego-core", "cryptego", "cryptego-commit"]
+members = ["cryptego-core", "cryptego", "cryptego-commit", "cryptego-transport"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -24,3 +24,4 @@ criterion = "0.5"
 
 cryptego-core = { path = "cryptego-core" }
 cryptego-commit = { path = "cryptego-commit" }
+cryptego-transport = { path = "cryptego-transport" }

@@ -40,8 +40,16 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> GameEngine<CS, T> {
         self.game_ctx.pieces.get(&position)
     }
 
-    pub fn is_move_legal(&self, origin: Position, destination: Position) -> bool {
-        todo!()
+    pub fn is_move_legal(
+        &self,
+        origin: Position,
+        destination: Position,
+    ) -> Result<(), MoveLegalityError> {
+        if !self.game_ctx.is_my_turn {
+            return Err(MoveLegalityError::NotInTurn);
+        }
+
+        Ok(())
     }
 
     pub fn open_move(&mut self, position: Position, can_move: bool) -> Result<(), Box<dyn Error>> {
@@ -75,8 +83,19 @@ pub struct GameContext<CS: CommitmentScheme> {
     pieces: HashMap<Position, Piece<CS>>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum MoveLegalityError {
+    #[error("cannot move out of turn")]
+    NotInTurn,
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::{
+        model::KnownCommitment,
+        testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
+    };
+
     use super::*;
 
     /* TODO api design
@@ -106,7 +125,6 @@ mod tests {
     // TODO create mock commitment scheme
 
     /* TODO test list
-     * - moves are illegal when not in turn
      * - moves are legal when in turn
      * - after battle, winner rank is available in state
      * - cannot move into water
@@ -121,8 +139,19 @@ mod tests {
 
     #[test]
     fn moves_are_illegal_when_not_in_turn() {
-        // let mut game_state = GameState::new();
-        // game_state.is_move_legal(origin, destination);
-        todo!()
+        let game_state = GameEngine::new(
+            Protocol::new(TestTransport {}),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            false,
+        );
+        assert!(matches!(
+            game_state.is_move_legal(Position(0, 0), Position(1, 0)),
+            Err(MoveLegalityError::NotInTurn)
+        ));
     }
 }

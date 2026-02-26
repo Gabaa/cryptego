@@ -1,21 +1,21 @@
 use std::hash::Hash;
 
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
-use cryptego_core::{game::GameState, model::Position, transport::Transport};
+use cryptego_core::{game::GameEngine, model::Position, transport::Transport};
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 
 pub struct Board<'a, CS: CommitmentScheme, T: Transport> {
     id: Id,
-    game_state: &'a mut GameState<CS, T>,
+    game_engine: &'a mut GameEngine<CS, T>,
 }
 
 impl<'a, CS: AdditiveCommitmentScheme, T: Transport> Board<'a, CS, T> {
-    pub fn new(id_source: impl Hash, game_state: &'a mut GameState<CS, T>) -> Board<'a, CS, T> {
+    pub fn new(id_source: impl Hash, game_engine: &'a mut GameEngine<CS, T>) -> Board<'a, CS, T> {
         Board {
             id: Id::new(id_source),
-            game_state,
+            game_engine,
         }
     }
 
@@ -43,7 +43,7 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport> Board<'a, CS, T> {
                         let (_, dropped_payload) = ui.dnd_drop_zone::<Position, _>(frame, |ui| {
                             ui.set_min_size(Vec2::splat(space_size));
 
-                            if let Some(piece) = self.game_state.piece_at(position) {
+                            if let Some(piece) = self.game_engine.piece_at(position) {
                                 ui.dnd_drag_source(
                                     self.id.with(("piece", position)),
                                     position,
@@ -66,7 +66,7 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport> Board<'a, CS, T> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            self.game_state.apply_move(origin, destination).unwrap();
+            self.game_engine.apply_move(origin, destination).unwrap();
         }
     }
 }

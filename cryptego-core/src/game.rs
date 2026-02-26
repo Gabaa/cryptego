@@ -12,31 +12,32 @@ use crate::{
 
 /// The main entrypoint for a live game.
 ///
-/// - Holds the game state.
 /// - Sends and receives messages (delegating to the protocol).
+/// - Maintains state (in context objects).
 /// - Checks move validity.
-pub struct GameState<CS: CommitmentScheme, T: Transport> {
+pub struct GameEngine<CS: CommitmentScheme, T: Transport> {
     protocol: Protocol<CS, T>,
     commit_ctx: CommitmentContext<CS>,
-    is_my_turn: bool,
-    pieces: HashMap<Position, Piece<CS>>,
+    game_ctx: GameContext<CS>,
 }
 
-impl<CS: AdditiveCommitmentScheme, T: Transport> GameState<CS, T> {
+impl<CS: AdditiveCommitmentScheme, T: Transport> GameEngine<CS, T> {
     pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>, is_my_turn: bool) -> Self {
-        GameState {
+        GameEngine {
             protocol,
             commit_ctx: CommitmentContext {
                 pp_own: setup_output.pp,
                 pp_peer: setup_output.opponent_pp,
             },
-            is_my_turn,
-            pieces: setup_output.piece_map,
+            game_ctx: GameContext {
+                is_my_turn,
+                pieces: setup_output.piece_map,
+            },
         }
     }
 
     pub fn piece_at(&self, position: Position) -> Option<&Piece<CS>> {
-        self.pieces.get(&position)
+        self.game_ctx.pieces.get(&position)
     }
 
     pub fn is_move_legal(&self, origin: Position, destination: Position) -> bool {
@@ -60,10 +61,18 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> GameState<CS, T> {
     }
 }
 
+/// Context for handling commitments.
 #[derive(Debug)]
 pub struct CommitmentContext<CS: CommitmentScheme> {
     pp_own: CS::PublicParameters,
     pp_peer: CS::PublicParameters,
+}
+
+/// Current game state.
+#[derive(Debug)]
+pub struct GameContext<CS: CommitmentScheme> {
+    is_my_turn: bool,
+    pieces: HashMap<Position, Piece<CS>>,
 }
 
 #[cfg(test)]

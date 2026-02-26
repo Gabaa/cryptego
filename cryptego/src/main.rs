@@ -4,7 +4,7 @@ use std::{io, mem::swap, net::TcpListener};
 
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
-    game::GameState,
+    game::GameEngine,
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
@@ -68,7 +68,7 @@ impl eframe::App for CryptegoApp {
                         #[cfg(feature = "debug_client")]
                         if ui.selectable_label(false, "Debug").clicked() {
                             self.state = AppState::Debug {
-                                game_state: debug_client::make_game_state(),
+                                game_engine: debug_client::make_game_engine(),
                             };
                         }
 
@@ -156,7 +156,7 @@ impl eframe::App for CryptegoApp {
 
                         let is_my_turn = *starting_player;
                         return Some(move |protocol| AppState::Play {
-                            game_state: Box::new(GameState::new(
+                            game_engine: Box::new(GameEngine::new(
                                 protocol,
                                 setup_output,
                                 is_my_turn,
@@ -182,15 +182,15 @@ impl eframe::App for CryptegoApp {
                     self.state = f(protocol);
                 }
             }
-            AppState::Play { game_state, .. } => {
+            AppState::Play { game_engine, .. } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    Board::new("board", game_state).show(ui);
+                    Board::new("board", game_engine).show(ui);
                 });
             }
             #[cfg(feature = "debug_client")]
-            AppState::Debug { game_state } => {
+            AppState::Debug { game_engine } => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    Board::new("board_debug", game_state).show(ui);
+                    Board::new("board_debug", game_engine).show(ui);
                 });
             }
         }
@@ -215,11 +215,11 @@ enum AppState {
     },
     // Setup completed, ready for play.
     Play {
-        game_state: Box<GameState<PedersenCommitment, TcpTransport>>,
+        game_engine: Box<GameEngine<PedersenCommitment, TcpTransport>>,
     },
     #[cfg(feature = "debug_client")]
     Debug {
-        game_state: GameState<debug_client::FakeCommit, debug_client::FakeTransport>,
+        game_engine: GameEngine<debug_client::FakeCommit, debug_client::FakeTransport>,
     },
 }
 
@@ -237,7 +237,7 @@ mod debug_client {
 
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use cryptego_core::{
-        game::GameState,
+        game::GameEngine,
         model::{KnownCommitment, Piece, Position},
         protocol::{setup::SetupOutput, Protocol},
         transport::Transport,
@@ -246,7 +246,7 @@ mod debug_client {
 
     use crate::DEFAULT_PIECE_SETUP;
 
-    pub fn make_game_state() -> GameState<FakeCommit, FakeTransport> {
+    pub fn make_game_engine() -> GameEngine<FakeCommit, FakeTransport> {
         let mut piece_map = HashMap::new();
 
         for (i, rank) in DEFAULT_PIECE_SETUP.into_iter().enumerate() {
@@ -261,7 +261,7 @@ mod debug_client {
             piece_map.insert(position, friendly_piece);
         }
 
-        GameState::<FakeCommit, FakeTransport>::new(
+        GameEngine::<FakeCommit, FakeTransport>::new(
             Protocol::new(FakeTransport {}),
             SetupOutput {
                 pp: (),

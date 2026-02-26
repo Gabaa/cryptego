@@ -65,7 +65,13 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> GameEngine<CS, T> {
         origin: Position,
         destination: Position,
     ) -> Result<(), Box<dyn Error>> {
-        todo!()
+        self.is_move_legal(origin, destination)?;
+
+        if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
+            self.game_ctx.pieces.insert(destination, piece);
+        }
+
+        Ok(())
     }
 }
 
@@ -92,7 +98,7 @@ pub enum MoveLegalityError {
 #[cfg(test)]
 mod tests {
     use crate::{
-        model::KnownCommitment,
+        model::FriendlyPiece,
         testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
     };
 
@@ -122,10 +128,7 @@ mod tests {
      * game_state.open(move_opening)
      */
 
-    // TODO create mock commitment scheme
-
     /* TODO test list
-     * - moves are legal when in turn
      * - after battle, winner rank is available in state
      * - cannot move into water
      * - cannot move over water as scout
@@ -152,6 +155,39 @@ mod tests {
         assert!(matches!(
             game_state.is_move_legal(Position(0, 0), Position(1, 0)),
             Err(MoveLegalityError::NotInTurn)
+        ));
+    }
+
+    #[test]
+    fn moves_can_be_legal_when_in_turn() {
+        let mut game_state = GameEngine::new(
+            Protocol::new(TestTransport {}),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            true,
+        );
+
+        assert!(matches!(
+            game_state.is_move_legal(Position(0, 0), Position(1, 0)),
+            Ok(())
+        ));
+
+        assert!(matches!(
+            game_state.apply_move(Position(0, 0), Position(1, 0)),
+            Ok(())
+        ));
+
+        assert!(game_state.piece_at(Position(0, 0)).is_none());
+        assert!(matches!(
+            game_state.piece_at(Position(1, 0)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Major,
+                ..
+            }))
         ));
     }
 }

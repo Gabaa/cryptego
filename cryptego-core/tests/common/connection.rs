@@ -3,8 +3,8 @@ use std::{
     time::Duration,
 };
 
-use cryptego_core::transport::Transport;
-use serde::{de::DeserializeOwned, Serialize};
+use cryptego_commit::CommitmentScheme;
+use cryptego_core::transport::{Message, Transport};
 
 pub struct LocalProtocolConnection {
     name: String,
@@ -35,20 +35,20 @@ impl LocalProtocolConnection {
 
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
-impl Transport for LocalProtocolConnection {
+impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
     type Error = LocalProtocolConnectionError;
 
-    fn recv<T: DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+    fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
         eprintln!("{} receiving message", self.name);
         let bytes = self.rx.recv_timeout(RECV_TIMEOUT)?;
         let val = ciborium::from_reader(bytes.as_slice())?;
         Ok(val)
     }
 
-    fn send<T: Serialize>(&mut self, message: &T) -> Result<(), Self::Error> {
+    fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
         eprintln!("{} sending message", self.name);
         let mut buffer = Vec::new();
-        ciborium::into_writer(message, &mut buffer)?;
+        ciborium::into_writer(&message, &mut buffer)?;
         self.tx.send(buffer)?;
         Ok(())
     }

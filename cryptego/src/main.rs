@@ -240,7 +240,7 @@ mod debug_client {
         game::GameEngine,
         model::{KnownCommitment, Piece, Position},
         protocol::{setup::SetupOutput, Protocol},
-        transport::Transport,
+        transport::{Message, Transport},
     };
     use serde::{Deserialize, Serialize};
 
@@ -372,14 +372,14 @@ mod debug_client {
 
     pub struct FakeTransport {}
 
-    impl Transport for FakeTransport {
+    impl<CS: CommitmentScheme> Transport<CS> for FakeTransport {
         type Error = io::Error;
 
-        fn recv<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
             todo!()
         }
 
-        fn send<T: Serialize>(&mut self, _message: &T) -> Result<(), Self::Error> {
+        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
             todo!()
         }
     }

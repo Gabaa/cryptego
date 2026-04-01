@@ -1,24 +1,17 @@
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
-use std::{collections::HashMap, iter::zip, marker::PhantomData};
+use std::{collections::HashMap, iter::zip};
 use strum::IntoEnumIterator;
 
 use crate::{
-    transport::Transport,
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::{
         poscv::{ProofInput, VerifyInfo},
         Protocol,
     },
+    transport::{Message, Transport},
 };
 
-impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
-    pub fn new(transport: T) -> Self {
-        Protocol {
-            transport,
-            phantom: PhantomData,
-        }
-    }
-
+impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     pub fn setup(
         &mut self,
         starting_player: bool,
@@ -60,7 +53,12 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
         ranks: &[Rank; 40],
     ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
         // Get public parameters
-        let pp = self.transport.recv::<CS::PublicParameters>()?;
+        let Message::PublicParameters(pp) = self.transport.recv()? else {
+            return Err(SetupError::WrongMessageReceived(
+                "expected public parameters",
+            ));
+        };
+        let pp: CS::PublicParameters = pp.into_owned();
 
         // Create commitments
         let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
@@ -80,12 +78,14 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
             .iter()
             .map(|c| c.commitment().clone())
             .collect();
-        self.transport.send(&rank_commitments)?;
+        self.transport
+            .send(Message::from_commitments(&rank_commitments))?;
         let move_commitments: Vec<CS::Commitment> = known_move_commitments
             .iter()
             .map(|c| c.commitment().clone())
             .collect();
-        self.transport.send(&move_commitments)?;
+        self.transport
+            .send(Message::from_commitments(&move_commitments))?;
 
         // Prove correct rank commitments
         let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
@@ -123,11 +123,21 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> Protocol<CS, T> {
     ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
         // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
-        self.transport.send(&pp)?;
+        self.transport.send(Message::from_public_parameters(&pp))?;
 
         // Receive commitments
-        let rank_commitments: Vec<CS::Commitment> = self.transport.recv()?;
-        let move_commitments: Vec<CS::Commitment> = self.transport.recv()?;
+        let Message::Commitments(rank_commitments) = self.transport.recv()? else {
+            return Err(SetupError::WrongMessageReceived(
+                "expected rank commitments",
+            ));
+        };
+        let rank_commitments = rank_commitments.into_owned();
+        let Message::Commitments(move_commitments) = self.transport.recv()? else {
+            return Err(SetupError::WrongMessageReceived(
+                "expected move commitments",
+            ));
+        };
+        let move_commitments = move_commitments.into_owned();
 
         // Verify correct rank commitments
         let mut rank_counts = HashMap::new();
@@ -182,6 +192,8 @@ pub struct SetupOutput<CS: CommitmentScheme> {
 
 #[derive(thiserror::Error, Debug)]
 pub enum SetupError<E: std::error::Error> {
+    #[error("wrong message received: {0}")]
+    WrongMessageReceived(&'static str),
     #[error("too many friendly pieces with rank")]
     TooManyFriendlyWithRank(Rank),
     #[error("too many enemy pieces with rank")]

@@ -5,7 +5,7 @@ pub mod transport;
 
 #[cfg(test)]
 mod testutils {
-    use std::{collections::HashMap, ops::Add};
+    use std::{collections::HashMap, ops::Add, result::Result};
 
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use serde::{Deserialize, Serialize};
@@ -13,20 +13,20 @@ mod testutils {
     use crate::{
         model::{KnownCommitment, Piece, Position, Rank},
         protocol::setup::SetupOutput,
-        transport::Transport,
+        transport::{Message, Transport},
     };
 
     pub struct TestTransport {}
 
-    impl Transport for TestTransport {
+    impl<CS: CommitmentScheme> Transport<CS> for TestTransport {
         type Error = TestTransportError;
 
-        fn recv<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
             todo!()
         }
 
-        fn send<T: serde::Serialize>(&mut self, _message: &T) -> Result<(), Self::Error> {
-            Ok(())
+        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
+            todo!()
         }
     }
 

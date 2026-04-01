@@ -1,6 +1,7 @@
 use std::{io::Read, net::TcpStream, time::Duration};
 
-use cryptego_core::transport::Transport;
+use cryptego_commit::CommitmentScheme;
+use cryptego_core::transport::{Message, Transport};
 
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -18,31 +19,17 @@ impl TcpTransport {
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         Ok(TcpTransport { stream })
     }
-
-    fn read_object<T: DeserializeOwned>(
-        &mut self,
-    ) -> Result<T, ciborium::de::Error<std::io::Error>> {
-        let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
-        ciborium::from_reader(bounded_stream)
-    }
-
-    fn write_object<T: Serialize>(
-        &mut self,
-        value: T,
-    ) -> Result<(), ciborium::ser::Error<std::io::Error>> {
-        ciborium::into_writer(&value, &mut self.stream)
-    }
 }
 
-impl Transport for TcpTransport {
+impl<CS: CommitmentScheme> Transport<CS> for TcpTransport {
     type Error = ConnectionError;
 
-    fn recv<T: DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
-        Ok(self.read_object()?)
+    fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+        let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
+        Ok(ciborium::from_reader(bounded_stream)?)
     }
-
-    fn send<T: Serialize>(&mut self, message: &T) -> Result<(), Self::Error> {
-        Ok(self.write_object(message)?)
+    fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
+        Ok(ciborium::into_writer(&message, &mut self.stream)?)
     }
 }
 

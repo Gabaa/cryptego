@@ -4,10 +4,10 @@ use strum::IntoEnumIterator;
 use crate::{
     model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
     protocol::Protocol,
-    transport::Transport,
+    transport::{Message, Transport},
 };
 
-impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
+impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     pub fn perform_move(
         &mut self,
         origin: Position,
@@ -18,7 +18,8 @@ impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
     ) -> Result<PlayOutput, PlayError<T::Error>> {
         // TODO: remember which commitments are already open
 
-        self.transport.send(&(origin, destination))?;
+        self.transport
+            .send(Message::from_move(&(origin, destination)))?;
         self.open_move(piece)?;
 
         // TODO: if scout move, open rank
@@ -39,16 +40,18 @@ impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
     }
 
     pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<T::Error>> {
-        let (origin, destination) = self.transport.recv::<(Position, Position)>()?;
+        let Message::Move(mov) = self.transport.recv()? else {
+            return Err(PlayError::WrongMessageReceived("expected move"));
+        };
 
-        todo!()
+        todo!("not implemented (move {:?})", mov)
     }
 
     fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
-        self.transport.send(&(
+        self.transport.send(Message::from_opening(&(
             piece.move_com.value().clone(),
             piece.move_com.randomness().clone(),
-        ))?;
+        )))?;
         Ok(())
     }
 
@@ -57,8 +60,11 @@ impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<bool, PlayError<T::Error>> {
-        let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
+        let Message::Opening(opening) = self.transport.recv()? else {
+            return Err(PlayError::WrongMessageReceived("expected opening"));
+        };
 
+        let (v, r) = opening.into_owned();
         if !CS::open(pp, &v, &r, &piece.move_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
@@ -68,10 +74,10 @@ impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
     }
 
     fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
-        self.transport.send(&(
+        self.transport.send(Message::from_opening(&(
             piece.rank_com.value().clone(),
-            &piece.rank_com.randomness().clone(),
-        ))?;
+            piece.rank_com.randomness().clone(),
+        )))?;
         Ok(())
     }
 
@@ -80,8 +86,11 @@ impl<CS: CommitmentScheme, T: Transport> Protocol<CS, T> {
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<Rank, PlayError<T::Error>> {
-        let (v, r) = self.transport.recv::<(CS::Value, CS::Randomness)>()?;
+        let Message::Opening(opening) = self.transport.recv()? else {
+            return Err(PlayError::WrongMessageReceived("expected opening"));
+        };
 
+        let (v, r) = opening.into_owned();
         if !CS::open(pp, &v, &r, &piece.rank_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
@@ -112,6 +121,7 @@ pub enum PlayError<E> {
     InvalidCommitmentOpening,
     InvalidMoveCommitmentValue,
     InvalidRankCommitmentValue,
+    WrongMessageReceived(&'static str),
     ConnectionFailure(#[from] E),
 }
 
@@ -130,14 +140,14 @@ mod tests {
         }
     }
 
-    impl Transport for MockTransport {
+    impl<CS: CommitmentScheme> Transport<CS> for MockTransport {
         type Error = std::convert::Infallible;
 
-        fn recv<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
             todo!()
         }
 
-        fn send<T: serde::Serialize>(&mut self, _message: &T) -> Result<(), Self::Error> {
+        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
             Ok(())
         }
     }

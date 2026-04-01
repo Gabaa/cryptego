@@ -15,13 +15,13 @@ use crate::{
 /// - Sends and receives messages (delegating to the protocol).
 /// - Maintains state (in context objects).
 /// - Checks move validity.
-pub struct GameEngine<CS: CommitmentScheme, T: Transport> {
+pub struct GameEngine<CS: CommitmentScheme, T: Transport<CS>> {
     protocol: Protocol<CS, T>,
     commit_ctx: CommitmentContext<CS>,
     game_ctx: GameContext<CS>,
 }
 
-impl<CS: AdditiveCommitmentScheme, T: Transport> GameEngine<CS, T> {
+impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>, is_my_turn: bool) -> Self {
         GameEngine {
             protocol,
@@ -60,18 +60,24 @@ impl<CS: AdditiveCommitmentScheme, T: Transport> GameEngine<CS, T> {
         todo!()
     }
 
-    pub fn apply_move(
-        &mut self,
-        origin: Position,
-        destination: Position,
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn apply_move(&mut self, origin: Position, destination: Position) -> Result<(), MoveError> {
         self.is_move_legal(origin, destination)?;
 
         if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
             self.game_ctx.pieces.insert(destination, piece);
         }
 
+        self.game_ctx.is_my_turn = false;
+
         Ok(())
+    }
+
+    /// Check if the peer has made a move.
+    ///
+    /// Returns `Ok(())` if the peer has made a move and it has been successfully processed in this
+    /// call, and returns `Err(..)` otherwise.
+    pub fn poll_peer_move() -> Result<(), PollPeerMoveError> {
+        todo!()
     }
 }
 
@@ -93,6 +99,20 @@ pub struct GameContext<CS: CommitmentScheme> {
 pub enum MoveLegalityError {
     #[error("cannot move out of turn")]
     NotInTurn,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MoveError {
+    #[error("illegal move")]
+    IllegalMove(#[from] MoveLegalityError),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PollPeerMoveError {
+    #[error("no peer move available")]
+    NoPeerMove,
+    #[error("peer is not in turn")]
+    PeerNotInTurn,
 }
 
 #[cfg(test)]
@@ -142,7 +162,7 @@ mod tests {
 
     #[test]
     fn moves_are_illegal_when_not_in_turn() {
-        let game_state = GameEngine::new(
+        let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {}),
             make_setup_output([
                 (Position(0, 0), friendly_piece(Rank::Major)),
@@ -155,6 +175,10 @@ mod tests {
         assert!(matches!(
             game_state.is_move_legal(Position(0, 0), Position(1, 0)),
             Err(MoveLegalityError::NotInTurn)
+        ));
+        assert!(matches!(
+            game_state.apply_move(Position(0, 0), Position(1, 0)),
+            Err(MoveError::IllegalMove(MoveLegalityError::NotInTurn))
         ));
     }
 
@@ -189,5 +213,6 @@ mod tests {
                 ..
             }))
         ));
+        assert!(!game_state.game_ctx.is_my_turn);
     }
 }

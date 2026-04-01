@@ -6,12 +6,12 @@ use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 
-pub struct Board<'a, CS: CommitmentScheme, T: Transport> {
+pub struct Board<'a, CS: CommitmentScheme, T: Transport<CS>> {
     id: Id,
     game_engine: &'a mut GameEngine<CS, T>,
 }
 
-impl<'a, CS: AdditiveCommitmentScheme, T: Transport> Board<'a, CS, T> {
+impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
     pub fn new(id_source: impl Hash, game_engine: &'a mut GameEngine<CS, T>) -> Board<'a, CS, T> {
         Board {
             id: Id::new(id_source),

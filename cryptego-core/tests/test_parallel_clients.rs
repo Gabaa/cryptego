@@ -152,16 +152,6 @@ fn two_non_starting_players_fail() {
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(
-        res1,
-        Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::DeserializeFailed(_)
-        )))
-    ));
-    assert!(matches!(
-        res2,
-        Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::DeserializeFailed(_)
-        )))
-    ));
+    assert!(matches!(res1, Ok(Err(SetupError::WrongMessageReceived(_)))));
+    assert!(matches!(res2, Ok(Err(SetupError::WrongMessageReceived(_)))));
 }

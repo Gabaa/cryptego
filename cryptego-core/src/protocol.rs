@@ -13,9 +13,18 @@ pub mod setup;
 /// - Coordinates incoming and outgoing network communication.
 /// - Validates commitments and proofs.
 #[derive(Debug)]
-pub struct Protocol<CS: CommitmentScheme, T: Transport> {
+pub struct Protocol<CS: CommitmentScheme, T: Transport<CS>> {
     // TODO: move this to its own thread and communicate with channels. where should the thread
     //  handle be?
     transport: T,
     phantom: PhantomData<CS>,
+}
+
+impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
+    pub fn new(transport: T) -> Self {
+        Protocol {
+            transport,
+            phantom: PhantomData,
+        }
+    }
 }

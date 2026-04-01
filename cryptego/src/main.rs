@@ -195,6 +195,15 @@ impl eframe::App for CryptegoApp {
             }
         }
     }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let AppState::Play { game_engine } = &mut self.state {
+            match game_engine.poll_peer_move() {
+                Ok(_) => todo!(),
+                Err(_) => todo!(),
+            }
+        }
+    }
 }
 
 enum AppState {

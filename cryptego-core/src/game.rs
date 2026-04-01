@@ -6,7 +6,7 @@ use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
 use crate::{
     model::{Piece, Position, Rank},
-    protocol::{setup::SetupOutput, Protocol},
+    protocol::{play::PlayError, setup::SetupOutput, Protocol},
     transport::Transport,
 };
 
@@ -86,8 +86,20 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     ///
     /// Returns `Ok(())` if the peer has made a move and it has been successfully processed in this
     /// call, and returns `Err(..)` otherwise.
-    pub fn poll_peer_move() -> Result<(), PollPeerMoveError> {
-        todo!()
+    pub fn poll_peer_move(&mut self) -> Result<(), PollPeerMoveError> {
+        if self.game_ctx.is_my_turn {
+            return Err(PollPeerMoveError::PeerNotInTurn);
+        }
+
+        match self.protocol.receive_move() {
+            Ok(_move_output) => {
+                // TODO!!!
+
+                Ok(())
+            }
+            Err(PlayError::NoMessageReceived) => Err(PollPeerMoveError::NoPeerMove),
+            Err(err) => todo!("{:?}", err),
+        }
     }
 }
 
@@ -131,6 +143,12 @@ pub enum PollPeerMoveError {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        borrow::Cow,
+        collections::VecDeque,
+        sync::{Arc, Mutex},
+    };
+
     use crate::{
         model::{EnemyPiece, FriendlyPiece},
         testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
@@ -177,7 +195,9 @@ mod tests {
     #[test]
     fn moves_are_illegal_when_not_in_turn() {
         let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {}),
+            Protocol::new(TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }),
             make_setup_output([
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -199,7 +219,9 @@ mod tests {
     #[test]
     fn moves_can_be_legal_when_in_turn() {
         let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {}),
+            Protocol::new(TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }),
             make_setup_output([
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -233,7 +255,9 @@ mod tests {
     #[test]
     fn moving_nothing_is_illegal() {
         let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {}),
+            Protocol::new(TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }),
             make_setup_output([
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -261,7 +285,9 @@ mod tests {
     #[test]
     fn moving_enemy_pieces_is_illegal() {
         let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {}),
+            Protocol::new(TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }),
             make_setup_output([
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -289,5 +315,67 @@ mod tests {
         ));
         assert!(game_state.piece_at(Position(8, 0)).is_none());
         assert!(game_state.game_ctx.is_my_turn);
+    }
+
+    #[test]
+    fn peer_can_have_move_when_in_turn() {
+        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let mut game_state = GameEngine::new(
+            Protocol::new(TestTransport {
+                message_queue: message_queue.clone(),
+            }),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            false,
+        );
+
+        assert!(!game_state.game_ctx.is_my_turn);
+
+        assert!(matches!(
+            game_state.poll_peer_move(),
+            Err(PollPeerMoveError::NoPeerMove)
+        ));
+
+        message_queue
+            .lock()
+            .unwrap()
+            .push_back(crate::transport::Message::Move(Cow::Owned((
+                Position(9, 0),
+                Position(8, 0),
+            ))));
+
+        assert!(matches!(game_state.poll_peer_move(), Ok(())));
+
+        assert!(game_state.piece_at(Position(9, 0)).is_none());
+        assert!(matches!(
+            game_state.piece_at(Position(8, 0)),
+            Some(Piece::Enemy(EnemyPiece { .. }))
+        ));
+        assert!(game_state.game_ctx.is_my_turn);
+    }
+
+    #[test]
+    fn peer_cannot_have_move_when_not_in_turn() {
+        let mut game_state = GameEngine::new(
+            Protocol::new(TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            true,
+        );
+
+        assert!(matches!(
+            game_state.poll_peer_move(),
+            Err(PollPeerMoveError::PeerNotInTurn)
+        ));
     }
 }

@@ -5,7 +5,12 @@ pub mod transport;
 
 #[cfg(test)]
 mod testutils {
-    use std::{collections::HashMap, ops::Add, result::Result};
+    use std::{
+        collections::{HashMap, VecDeque},
+        ops::Add,
+        result::Result,
+        sync::{Arc, Mutex},
+    };
 
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use serde::{Deserialize, Serialize};
@@ -16,22 +21,31 @@ mod testutils {
         transport::{Message, Transport},
     };
 
-    pub struct TestTransport {}
+    pub struct TestTransport<'a, CS: CommitmentScheme> {
+        pub message_queue: Arc<Mutex<VecDeque<Message<'a, CS>>>>,
+    }
 
-    impl<CS: CommitmentScheme> Transport<CS> for TestTransport {
+    impl<'a, CS: CommitmentScheme> Transport<CS> for TestTransport<'a, CS> {
         type Error = TestTransportError;
 
         fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
-            todo!()
+            self.message_queue
+                .lock()
+                .unwrap()
+                .pop_front()
+                .ok_or(TestTransportError::NoMessage)
         }
 
-        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
-            todo!()
+        fn send(&mut self, _message: Message<CS>) -> Result<(), Self::Error> {
+            Ok(())
         }
     }
 
     #[derive(Debug, thiserror::Error)]
-    pub enum TestTransportError {}
+    pub enum TestTransportError {
+        #[error("no message")]
+        NoMessage,
+    }
 
     #[derive(Debug, Default)]
     pub struct TestCommitmentScheme {}

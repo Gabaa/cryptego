@@ -8,6 +8,8 @@ use crate::{model::Position, protocol::poscv::VerifierChoice};
 pub trait Transport<CS: CommitmentScheme> {
     type Error: std::error::Error;
 
+    // TODO: Need to know whether a message was present or not. Either use `Result<Option<...>>` or
+    //  define the returned error in this crate.
     fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error>;
     // TODO: make this an impl Into<Message<CS>> if possible
     fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error>;

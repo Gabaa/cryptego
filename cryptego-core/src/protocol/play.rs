@@ -40,11 +40,16 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     }
 
     pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<T::Error>> {
+        // TODO: give PlayError::NoMessageReceived when no message is available
+
         let Message::Move(mov) = self.transport.recv()? else {
             return Err(PlayError::WrongMessageReceived("expected move"));
         };
 
-        todo!("not implemented (move {:?})", mov)
+        Ok(MoveOutput {
+            origin: mov.0,
+            destination: mov.1,
+        })
     }
 
     fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
@@ -109,7 +114,10 @@ pub enum PlayOutput {
     BattleOutcome(BattleOutcome),
 }
 
-pub struct MoveOutput {}
+pub struct MoveOutput {
+    origin: Position,
+    destination: Position,
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum PlayError<E> {
@@ -121,6 +129,7 @@ pub enum PlayError<E> {
     InvalidCommitmentOpening,
     InvalidMoveCommitmentValue,
     InvalidRankCommitmentValue,
+    NoMessageReceived,
     WrongMessageReceived(&'static str),
     ConnectionFailure(#[from] E),
 }

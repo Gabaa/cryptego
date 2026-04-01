@@ -3,8 +3,6 @@ use std::{io::Read, net::TcpStream, time::Duration};
 use cryptego_commit::CommitmentScheme;
 use cryptego_core::transport::{Message, Transport};
 
-use serde::{Serialize, de::DeserializeOwned};
-
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;
 

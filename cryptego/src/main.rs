@@ -45,10 +45,10 @@ impl CryptegoApp {
 }
 
 impl eframe::App for CryptegoApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         match &mut self.state {
             AppState::Initial => {
-                egui::CentralPanel::default().show(ctx, |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         ui.heading("Cryptego!");
                         ui.label("Stratego, but with crypto!");
@@ -73,13 +73,13 @@ impl eframe::App for CryptegoApp {
                         }
 
                         if ui.selectable_label(false, "Quit").clicked() {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            ui.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     });
                 });
             }
             AppState::Host { .. } => {
-                egui::CentralPanel::default().show(ctx, |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.heading("Hosting");
                     if ui.button("Host").clicked() {
                         // TODO: do not unwrap
@@ -106,7 +106,7 @@ impl eframe::App for CryptegoApp {
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                         // TODO: do not unwrap
                         let addr = listener.local_addr().unwrap();
-                        egui::CentralPanel::default().show(ctx, |ui| {
+                        egui::CentralPanel::default().show_inside(ui, |ui| {
                             ui.heading(format!("Listening on {}...", addr));
                             if ui.button("Back").clicked() {
                                 self.state = AppState::Host {};
@@ -117,7 +117,7 @@ impl eframe::App for CryptegoApp {
                 };
             }
             AppState::Join { addr } => {
-                let response = egui::CentralPanel::default().show(ctx, |ui| {
+                let response = egui::CentralPanel::default().show_inside(ui, |ui| {
                     // TODO: do not unwrap
                     ui.heading("Joining!");
                     ui.text_edit_singleline(addr);
@@ -145,7 +145,7 @@ impl eframe::App for CryptegoApp {
                 protocol,
                 starting_player,
             } => {
-                let response = egui::CentralPanel::default().show(ctx, |ui| {
+                let response = egui::CentralPanel::default().show_inside(ui, |ui| {
                     // TODO: do not unwrap
                     ui.heading("Connected!");
 
@@ -165,7 +165,7 @@ impl eframe::App for CryptegoApp {
                     }
 
                     if ui.button("Quit").clicked() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
                     None
@@ -183,13 +183,13 @@ impl eframe::App for CryptegoApp {
                 }
             }
             AppState::Play { game_engine, .. } => {
-                egui::CentralPanel::default().show(ctx, |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     Board::new("board", game_engine).show(ui);
                 });
             }
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_engine } => {
-                egui::CentralPanel::default().show(ctx, |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     Board::new("board_debug", game_engine).show(ui);
                 });
             }

@@ -3,8 +3,9 @@ use std::hash::Hash;
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use cryptego_core::{game::GameEngine, model::Position, transport::Transport};
 use eframe::egui::{
-    Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
+    self, Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
+use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 
 pub struct Board<'a, CS: CommitmentScheme, T: Transport<CS>> {
     id: Id,
@@ -32,6 +33,10 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
 
         let mut origin = None;
         let mut destination = None;
+
+        let mut toasts = Toasts::new()
+            .anchor(Align2::RIGHT_BOTTOM, (-10.0, -10.0)) // 10 units from the bottom right corner
+            .direction(egui::Direction::BottomUp);
 
         ui.scope(|ui| {
             ui.visuals_mut().widgets.inactive.bg_fill = Color32::TRANSPARENT;
@@ -66,8 +71,20 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            self.game_engine.apply_move(origin, destination).unwrap();
+            if let Err(err) = self.game_engine.apply_move(origin, destination) {
+                toasts.add(Toast {
+                    text: err.to_string().into(),
+                    kind: ToastKind::Error,
+                    options: ToastOptions::default()
+                        .duration_in_seconds(5.0)
+                        .show_progress(true),
+                    ..Default::default()
+                });
+            }
         }
+
+        // Show and update all toasts
+        toasts.show(ui);
     }
 }
 

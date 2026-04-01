@@ -4,7 +4,7 @@ resolver = "2"
 
 [workspace.dependencies]
 rand = "0.8"
-strum = "0.26.3"
+strum = "0.28.0"
 anyhow = "1.0"
 thiserror = "2.0"
 
@@ -16,11 +16,11 @@ ciborium = "0.2.2"
 p256 = "0.13"
 
 # Desktop application
-eframe = "0.33.3"
+eframe = "0.34.1"
 
 # Test
-mockall = "0.13"
-criterion = "0.5"
+mockall = "0.14"
+criterion = "0.8"
 
 cryptego-core = { path = "cryptego-core" }
 cryptego-commit = { path = "cryptego-commit" }

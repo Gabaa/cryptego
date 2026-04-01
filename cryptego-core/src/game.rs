@@ -49,6 +49,16 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
             return Err(MoveLegalityError::NotInTurn);
         }
 
+        let piece_at_origin = match self.game_ctx.pieces.get(&origin) {
+            Some(piece) => piece,
+            None => return Err(MoveLegalityError::NoPieceAtOrigin),
+        };
+
+        let piece_to_move = match piece_at_origin {
+            Piece::Friendly(friendly_piece) => friendly_piece,
+            Piece::Enemy(_) => return Err(MoveLegalityError::CannotMoveEnemyPiece),
+        };
+
         Ok(())
     }
 
@@ -99,6 +109,10 @@ pub struct GameContext<CS: CommitmentScheme> {
 pub enum MoveLegalityError {
     #[error("cannot move out of turn")]
     NotInTurn,
+    #[error("cannot move enemy pieces")]
+    CannotMoveEnemyPiece,
+    #[error("no piece at origin")]
+    NoPieceAtOrigin,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -118,7 +132,7 @@ pub enum PollPeerMoveError {
 #[cfg(test)]
 mod tests {
     use crate::{
-        model::FriendlyPiece,
+        model::{EnemyPiece, FriendlyPiece},
         testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
     };
 
@@ -214,5 +228,66 @@ mod tests {
             }))
         ));
         assert!(!game_state.game_ctx.is_my_turn);
+    }
+
+    #[test]
+    fn moving_nothing_is_illegal() {
+        let mut game_state = GameEngine::new(
+            Protocol::new(TestTransport {}),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            true,
+        );
+
+        assert!(matches!(
+            game_state.is_move_legal(Position(2, 0), Position(3, 0)),
+            Err(MoveLegalityError::NoPieceAtOrigin)
+        ));
+
+        assert!(matches!(
+            game_state.apply_move(Position(2, 0), Position(3, 0)),
+            Err(MoveError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
+        ));
+
+        assert!(game_state.piece_at(Position(2, 0)).is_none());
+        assert!(game_state.piece_at(Position(3, 0)).is_none());
+        assert!(game_state.game_ctx.is_my_turn);
+    }
+
+    #[test]
+    fn moving_enemy_pieces_is_illegal() {
+        let mut game_state = GameEngine::new(
+            Protocol::new(TestTransport {}),
+            make_setup_output([
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ]),
+            true,
+        );
+
+        assert!(matches!(
+            game_state.is_move_legal(Position(9, 0), Position(8, 0)),
+            Err(MoveLegalityError::CannotMoveEnemyPiece)
+        ));
+
+        assert!(matches!(
+            game_state.apply_move(Position(9, 0), Position(8, 0)),
+            Err(MoveError::IllegalMove(
+                MoveLegalityError::CannotMoveEnemyPiece
+            ))
+        ));
+
+        assert!(matches!(
+            game_state.piece_at(Position(9, 0)),
+            Some(Piece::Enemy(EnemyPiece { .. }))
+        ));
+        assert!(game_state.piece_at(Position(8, 0)).is_none());
+        assert!(game_state.game_ctx.is_my_turn);
     }
 }

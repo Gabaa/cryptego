@@ -8,7 +8,7 @@ use crate::{
         poscv::{ProofInput, VerifyInfo},
         Protocol,
     },
-    transport::{Message, Transport},
+    transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
 
 impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
@@ -16,7 +16,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         &mut self,
         starting_player: bool,
         ranks: &[Rank; 40],
-    ) -> Result<SetupOutput<CS>, SetupError<T::Error>> {
+    ) -> Result<SetupOutput<CS>, SetupError> {
         if !ready_for_setup(ranks) {
             return Err(SetupError::NotAllPiecesHaveBeenPlaced);
         }
@@ -51,7 +51,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     fn send_and_prove_setup(
         &mut self,
         ranks: &[Rank; 40],
-    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
+    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
         // Get public parameters
         let Message::PublicParameters(pp) = self.transport.recv()? else {
             return Err(SetupError::WrongMessageReceived(
@@ -120,7 +120,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
     fn receive_and_verify_setup(
         &mut self,
-    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError<T::Error>> {
+    ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
         // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
         self.transport.send(Message::from_public_parameters(&pp))?;
@@ -191,7 +191,7 @@ pub struct SetupOutput<CS: CommitmentScheme> {
 }
 
 #[derive(thiserror::Error, Debug)]
-pub enum SetupError<E: std::error::Error> {
+pub enum SetupError {
     #[error("wrong message received: {0}")]
     WrongMessageReceived(&'static str),
     #[error("too many friendly pieces with rank")]
@@ -220,8 +220,10 @@ pub enum SetupError<E: std::error::Error> {
     UnexpectedNumberOfValues,
     #[error("invalid permutation")]
     InvalidPermutation,
-    #[error("connection failure")]
-    ConnectionFailure(#[from] E),
+    #[error("error while receiving: {0}")]
+    RecvError(#[from] TransportRecvError),
+    #[error("error while sending: {0}")]
+    SendError(#[from] TransportSendError),
 }
 
 fn ready_for_setup(pieces: &[Rank; 40]) -> bool {

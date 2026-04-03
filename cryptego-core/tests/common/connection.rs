@@ -1,10 +1,13 @@
 use std::{
-    sync::mpsc::{channel, Receiver, RecvTimeoutError, SendError, Sender},
+    sync::{
+        mpsc::{channel, Receiver, RecvTimeoutError, SendError, Sender},
+        Arc,
+    },
     time::Duration,
 };
 
 use cryptego_commit::CommitmentScheme;
-use cryptego_core::transport::{Message, Transport};
+use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
 
 pub struct LocalProtocolConnection {
     name: String,
@@ -36,32 +39,32 @@ impl LocalProtocolConnection {
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
 impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
-    type Error = LocalProtocolConnectionError;
-
-    fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+    fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
         eprintln!("{} receiving message", self.name);
-        let bytes = self.rx.recv_timeout(RECV_TIMEOUT)?;
-        let val = ciborium::from_reader(bytes.as_slice())?;
+
+        let bytes = self
+            .rx
+            .recv_timeout(RECV_TIMEOUT)
+            .map_err(|_| TransportRecvError::NoMessage)?;
+
+        let val = ciborium::from_reader(bytes.as_slice())
+            .map_err(|e| TransportRecvError::DeserializeFailed(Arc::new(e)))?;
+
         Ok(val)
     }
 
-    fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
+    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
         eprintln!("{} sending message", self.name);
+
         let mut buffer = Vec::new();
-        ciborium::into_writer(&message, &mut buffer)?;
-        self.tx.send(buffer)?;
+
+        ciborium::into_writer(&message, &mut buffer)
+            .map_err(|err| TransportSendError::SerializeFailed(Box::new(err)))?;
+
+        self.tx
+            .send(buffer)
+            .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))?;
+
         Ok(())
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum LocalProtocolConnectionError {
-    #[error("recv timeout: {0}")]
-    RecvTimeout(#[from] RecvTimeoutError),
-    #[error("deserialize failed: {0}")]
-    DeserializeFailed(#[from] ciborium::de::Error<std::io::Error>),
-    #[error("serialize failed: {0}")]
-    SerializeFailed(#[from] ciborium::ser::Error<std::io::Error>),
-    #[error("send failed: {0}")]
-    SendFailed(#[from] SendError<Vec<u8>>),
 }

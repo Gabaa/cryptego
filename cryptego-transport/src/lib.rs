@@ -1,7 +1,7 @@
-use std::{io::Read, net::TcpStream, time::Duration};
+use std::{io::Read, net::TcpStream, sync::Arc, time::Duration};
 
 use cryptego_commit::CommitmentScheme;
-use cryptego_core::transport::{Message, Transport};
+use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
 
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;
@@ -20,14 +20,15 @@ impl TcpTransport {
 }
 
 impl<CS: CommitmentScheme> Transport<CS> for TcpTransport {
-    type Error = ConnectionError;
-
-    fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+    fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
         let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
-        Ok(ciborium::from_reader(bounded_stream)?)
+        ciborium::from_reader(bounded_stream)
+            .map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
     }
-    fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
-        Ok(ciborium::into_writer(&message, &mut self.stream)?)
+
+    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+        ciborium::into_writer(&message, &mut self.stream)
+            .map_err(|err| TransportSendError::SerializeFailed(Box::new(err)))
     }
 }
 
@@ -46,7 +47,7 @@ mod tests {
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
 
-    use anyhow::{Context, Result};
+    use anyhow::Result;
 
     #[test]
     fn ciborium_on_tcp_stream() -> Result<()> {
@@ -60,7 +61,7 @@ mod tests {
             let obj2 = 123;
             let obj3 = b"what up";
 
-            ciborium::into_writer(&obj1, &stream).context("")?;
+            ciborium::into_writer(&obj1, &stream)?;
             ciborium::into_writer(&obj2, &stream)?;
             ciborium::into_writer(&obj3, &stream)?;
             stream.flush()?;

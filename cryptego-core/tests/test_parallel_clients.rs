@@ -9,10 +9,7 @@ use cryptego_core::{
     },
 };
 
-use crate::common::{
-    connection::{LocalProtocolConnection, LocalProtocolConnectionError},
-    DEFAULT_PIECE_SETUP,
-};
+use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
 
 #[test]
 fn setup_works() {
@@ -123,18 +120,8 @@ fn two_starting_players_fail() {
     let res2 = handle2.join();
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
-    assert!(matches!(
-        res1,
-        Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::RecvTimeout(_)
-        )))
-    ));
-    assert!(matches!(
-        res2,
-        Ok(Err(SetupError::ConnectionFailure(
-            LocalProtocolConnectionError::RecvTimeout(_)
-        )))
-    ));
+    assert!(matches!(res1, Ok(Err(SetupError::RecvError(_)))));
+    assert!(matches!(res2, Ok(Err(SetupError::RecvError(_)))));
 }
 
 #[test]

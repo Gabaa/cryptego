@@ -242,14 +242,14 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
 
 #[cfg(feature = "debug_client")]
 mod debug_client {
-    use std::{collections::HashMap, io, ops::Add};
+    use std::{collections::HashMap, ops::Add};
 
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use cryptego_core::{
         game::GameEngine,
         model::{KnownCommitment, Piece, Position},
         protocol::{setup::SetupOutput, Protocol},
-        transport::{Message, Transport},
+        transport::{Message, Transport, TransportRecvError, TransportSendError},
     };
     use serde::{Deserialize, Serialize};
 
@@ -382,13 +382,11 @@ mod debug_client {
     pub struct FakeTransport {}
 
     impl<CS: CommitmentScheme> Transport<CS> for FakeTransport {
-        type Error = io::Error;
-
-        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
             todo!()
         }
 
-        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
+        fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
             todo!()
         }
     }

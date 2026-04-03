@@ -18,7 +18,7 @@ mod testutils {
     use crate::{
         model::{KnownCommitment, Piece, Position, Rank},
         protocol::setup::SetupOutput,
-        transport::{Message, Transport},
+        transport::{Message, Transport, TransportRecvError, TransportSendError},
     };
 
     pub struct TestTransport<'a, CS: CommitmentScheme> {
@@ -26,25 +26,17 @@ mod testutils {
     }
 
     impl<'a, CS: CommitmentScheme> Transport<CS> for TestTransport<'a, CS> {
-        type Error = TestTransportError;
-
-        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
             self.message_queue
                 .lock()
                 .unwrap()
                 .pop_front()
-                .ok_or(TestTransportError::NoMessage)
+                .ok_or(TransportRecvError::NoMessage)
         }
 
-        fn send(&mut self, _message: Message<CS>) -> Result<(), Self::Error> {
+        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
-    }
-
-    #[derive(Debug, thiserror::Error)]
-    pub enum TestTransportError {
-        #[error("no message")]
-        NoMessage,
     }
 
     #[derive(Debug, Default)]

@@ -4,7 +4,7 @@ use strum::IntoEnumIterator;
 use crate::{
     model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
     protocol::Protocol,
-    transport::{Message, Transport},
+    transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
 
 impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
@@ -15,7 +15,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         piece: &FriendlyPiece<CS>,
         destination_piece: Option<&EnemyPiece<CS>>,
         opponent_pp: CS::PublicParameters,
-    ) -> Result<PlayOutput, PlayError<T::Error>> {
+    ) -> Result<PlayOutput, PlayError> {
         // TODO: remember which commitments are already open
 
         self.transport
@@ -39,11 +39,12 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(PlayOutput::Move)
     }
 
-    pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError<T::Error>> {
-        // TODO: give PlayError::NoMessageReceived when no message is available
-
-        let Message::Move(mov) = self.transport.recv()? else {
-            return Err(PlayError::WrongMessageReceived("expected move"));
+    pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError> {
+        let mov = match self.transport.recv() {
+            Ok(Message::Move(mov)) => mov,
+            Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
+            Err(TransportRecvError::NoMessage) => return Err(PlayError::NoMessageReceived),
+            Err(err) => return Err(err)?,
         };
 
         Ok(MoveOutput {
@@ -52,7 +53,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         })
     }
 
-    fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
+    fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
         self.transport.send(Message::from_opening(&(
             piece.move_com.value().clone(),
             piece.move_com.randomness().clone(),
@@ -64,7 +65,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         &mut self,
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
-    ) -> Result<bool, PlayError<T::Error>> {
+    ) -> Result<bool, PlayError> {
         let Message::Opening(opening) = self.transport.recv()? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
@@ -78,7 +79,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             .map_err(|_| PlayError::InvalidMoveCommitmentValue)
     }
 
-    fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError<T::Error>> {
+    fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
         self.transport.send(Message::from_opening(&(
             piece.rank_com.value().clone(),
             piece.rank_com.randomness().clone(),
@@ -90,7 +91,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         &mut self,
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
-    ) -> Result<Rank, PlayError<T::Error>> {
+    ) -> Result<Rank, PlayError> {
         let Message::Opening(opening) = self.transport.recv()? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
@@ -119,19 +120,32 @@ pub struct MoveOutput {
     destination: Position,
 }
 
-#[derive(thiserror::Error, Debug)]
-pub enum PlayError<E> {
+#[derive(Debug, thiserror::Error)]
+pub enum PlayError {
+    #[error("immobile piece moved")]
     ImmobilePieceMoved,
+    #[error("enemy piece moved")]
     EnemyPieceMoved,
+    #[error("may not open enemy commitment")]
     MayNotOpenEnemyCommitment,
+    #[error("may not receive friendly commitment opening")]
     MayNotReceiveFriendlyCommitmentOpening,
+    #[error("wrong number of commitment openings")]
     WrongNumberOfOpenings,
+    #[error("invalid commitment opening")]
     InvalidCommitmentOpening,
+    #[error("invalid move commitment value")]
     InvalidMoveCommitmentValue,
+    #[error("invalid rank commitment value")]
     InvalidRankCommitmentValue,
+    #[error("no message received")]
     NoMessageReceived,
+    #[error("wrong message received: {0}")]
     WrongMessageReceived(&'static str),
-    ConnectionFailure(#[from] E),
+    #[error("error while receiving: {0}")]
+    RecvError(#[from] TransportRecvError),
+    #[error("error while sending: {0}")]
+    SendError(#[from] TransportSendError),
 }
 
 #[cfg(test)]
@@ -150,13 +164,11 @@ mod tests {
     }
 
     impl<CS: CommitmentScheme> Transport<CS> for MockTransport {
-        type Error = std::convert::Infallible;
-
-        fn recv(&mut self) -> Result<Message<'_, CS>, Self::Error> {
+        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
             todo!()
         }
 
-        fn send(&mut self, message: Message<CS>) -> Result<(), Self::Error> {
+        fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
     }

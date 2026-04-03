@@ -68,7 +68,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     pub fn prove_shuffled_commitment_values(
         &mut self,
         proof_input: ProofInput<CS>,
-    ) -> Result<(), SetupError<T::Error>> {
+    ) -> Result<(), SetupError> {
         let ProofInput {
             pp,
             values,
@@ -126,7 +126,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     pub fn verify_shuffled_commitment_values(
         &mut self,
         verify_info: VerifyInfo<CS>,
-    ) -> Result<(), SetupError<T::Error>> {
+    ) -> Result<(), SetupError> {
         let VerifyInfo {
             pp,
             commitments,
@@ -248,7 +248,7 @@ fn random_choice() -> VerifierChoice {
     }
 }
 
-fn validate_permutation<E: std::error::Error>(permutation: &[usize]) -> Result<(), SetupError<E>> {
+fn validate_permutation(permutation: &[usize]) -> Result<(), SetupError> {
     for i in 0..permutation.len() {
         if !permutation.contains(&i) {
             return Err(SetupError::InvalidPermutation);

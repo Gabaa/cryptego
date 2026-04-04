@@ -14,7 +14,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         destination: Position,
         piece: &FriendlyPiece<CS>,
         destination_piece: Option<&EnemyPiece<CS>>,
-        opponent_pp: CS::PublicParameters,
+        pp_peer: &CS::PublicParameters,
     ) -> Result<PlayOutput, PlayError> {
         // TODO: remember which commitments are already open
 
@@ -27,13 +27,13 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         if let Some(enemy_piece) = destination_piece {
             self.open_rank(piece)?;
             let rank = piece.rank;
-            let enemy_rank = self.recv_rank_opening(&opponent_pp, enemy_piece)?;
+            let enemy_rank = self.recv_rank_opening(pp_peer, enemy_piece)?;
 
             let battle_outcome = rank
                 .wins_battle_against(enemy_rank)
                 .ok_or(PlayError::ImmobilePieceMoved)?;
 
-            return Ok(PlayOutput::BattleOutcome(battle_outcome));
+            return Ok(PlayOutput::Battle(battle_outcome));
         }
 
         Ok(PlayOutput::Move)
@@ -112,7 +112,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
 pub enum PlayOutput {
     Move,
-    BattleOutcome(BattleOutcome),
+    Battle(BattleOutcome),
 }
 
 pub struct MoveOutput {

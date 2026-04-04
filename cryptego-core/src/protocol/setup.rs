@@ -14,7 +14,7 @@ use crate::{
 impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     pub fn setup(
         &mut self,
-        starting_player: bool,
+        is_starting_player: bool,
         ranks: &[Rank; 40],
     ) -> Result<SetupOutput<CS>, SetupError> {
         if !ready_for_setup(ranks) {
@@ -22,29 +22,30 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         }
 
         let friendly_pieces;
-        let pp;
+        let pp_own;
         let opponent_pieces;
-        let opponent_pp;
-        if starting_player {
-            (pp, friendly_pieces) = self.send_and_prove_setup(ranks)?;
-            (opponent_pp, opponent_pieces) = self.receive_and_verify_setup()?;
+        let pp_peer;
+        if is_starting_player {
+            (pp_own, friendly_pieces) = self.send_and_prove_setup(ranks)?;
+            (pp_peer, opponent_pieces) = self.receive_and_verify_setup()?;
         } else {
-            (opponent_pp, opponent_pieces) = self.receive_and_verify_setup()?;
-            (pp, friendly_pieces) = self.send_and_prove_setup(ranks)?;
+            (pp_peer, opponent_pieces) = self.receive_and_verify_setup()?;
+            (pp_own, friendly_pieces) = self.send_and_prove_setup(ranks)?;
         }
 
         let mut piece_map = HashMap::with_capacity(80);
         for (i, piece) in friendly_pieces.into_iter().enumerate() {
-            piece_map.insert(index_to_position(i, starting_player), piece);
+            piece_map.insert(index_to_position(i, is_starting_player), piece);
         }
         for (i, piece) in opponent_pieces.into_iter().enumerate() {
-            piece_map.insert(index_to_position(i, !starting_player), piece);
+            piece_map.insert(index_to_position(i, !is_starting_player), piece);
         }
 
         Ok(SetupOutput {
-            pp,
-            opponent_pp,
+            pp_own,
+            pp_peer,
             piece_map,
+            is_starting_player,
         })
     }
 
@@ -185,9 +186,10 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
 #[derive(Debug)]
 pub struct SetupOutput<CS: CommitmentScheme> {
-    pub pp: CS::PublicParameters,
-    pub opponent_pp: CS::PublicParameters,
+    pub pp_own: CS::PublicParameters,
+    pub pp_peer: CS::PublicParameters,
     pub piece_map: HashMap<Position, Piece<CS>>,
+    pub is_starting_player: bool,
 }
 
 #[derive(thiserror::Error, Debug)]

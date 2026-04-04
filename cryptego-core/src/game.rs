@@ -1,13 +1,17 @@
 //! Game state and logic.
 
-use std::{collections::HashMap, error::Error};
+use std::collections::HashMap;
 
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use strum::Display;
 
 use crate::{
-    model::{Piece, Position, Rank},
-    protocol::{play::PlayError, setup::SetupOutput, Protocol},
+    model::{BattleOutcome, Piece, Position},
+    protocol::{
+        play::{PlayError, PlayOutput},
+        setup::SetupOutput,
+        Protocol,
+    },
     transport::Transport,
 };
 
@@ -23,8 +27,8 @@ pub struct GameEngine<CS: CommitmentScheme, T: Transport<CS>> {
 }
 
 impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
-    pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>, is_my_turn: bool) -> Self {
-        let player_in_turn = if is_my_turn {
+    pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>) -> Self {
+        let player_in_turn = if setup_output.is_starting_player {
             Player::Local
         } else {
             Player::Peer
@@ -33,8 +37,8 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         GameEngine {
             protocol,
             commit_ctx: CommitmentContext {
-                pp_own: setup_output.pp,
-                pp_peer: setup_output.opponent_pp,
+                pp_own: setup_output.pp_own,
+                pp_peer: setup_output.pp_peer,
             },
             game_ctx: GameContext {
                 player_in_turn,
@@ -75,19 +79,41 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         Ok(())
     }
 
-    pub fn open_move(&mut self, position: Position, can_move: bool) -> Result<(), Box<dyn Error>> {
-        todo!()
-    }
-
-    pub fn open_rank(&mut self, position: Position, rank: Rank) -> Result<(), Box<dyn Error>> {
-        todo!()
-    }
-
-    pub fn apply_move(&mut self, origin: Position, destination: Position) -> Result<(), MoveError> {
+    pub fn move_piece(&mut self, origin: Position, destination: Position) -> Result<(), MoveError> {
         self.is_move_legal(Player::Local, origin, destination)?;
 
-        if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
-            self.game_ctx.pieces.insert(destination, piece);
+        let piece = match self.game_ctx.pieces.remove(&origin) {
+            Some(piece) => Ok(piece),
+            None => Err(MoveLegalityError::NoPieceAtOrigin),
+        }?;
+
+        let origin_piece = match &piece {
+            Piece::Friendly(friendly_piece) => Ok(friendly_piece),
+            Piece::Enemy(_) => Err(MoveLegalityError::CannotMoveEnemyPiece(Player::Local)),
+        }?;
+        let destination_piece = match self.game_ctx.pieces.get(&destination) {
+            Some(Piece::Enemy(enemy_piece)) => Ok(Some(enemy_piece)),
+            Some(Piece::Friendly(_)) => Err(MoveLegalityError::CannotMoveIntoOwnPiece),
+            None => Ok(None),
+        }?;
+        let play_output = self.protocol.perform_move(
+            origin,
+            destination,
+            origin_piece,
+            destination_piece,
+            &self.commit_ctx.pp_peer,
+        )?;
+
+        match play_output {
+            PlayOutput::Move | PlayOutput::Battle(BattleOutcome::Win) => {
+                self.game_ctx.pieces.insert(destination, piece);
+            }
+            PlayOutput::Battle(BattleOutcome::Draw) => {
+                self.game_ctx.pieces.remove(&destination);
+            }
+            PlayOutput::Battle(BattleOutcome::Lose) => {
+                // already removed moving piece, nothing to do.
+            }
         }
 
         self.game_ctx.player_in_turn = Player::Peer;
@@ -159,12 +185,16 @@ pub enum MoveLegalityError {
     CannotMoveEnemyPiece(Player),
     #[error("no piece at origin")]
     NoPieceAtOrigin,
+    #[error("cannot move into own piece")]
+    CannotMoveIntoOwnPiece,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum MoveError {
     #[error("illegal move")]
     IllegalMove(#[from] MoveLegalityError),
+    #[error("play error: {0}")]
+    Play(#[from] PlayError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -186,7 +216,7 @@ mod tests {
     };
 
     use crate::{
-        model::{EnemyPiece, FriendlyPiece},
+        model::{EnemyPiece, FriendlyPiece, Rank},
         testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
     };
 
@@ -217,7 +247,7 @@ mod tests {
      */
 
     /* TODO test list
-     * - after battle, winner rank is available in state
+     * - after battle where peer wins, rank is available in state
      * - cannot move into water
      * - cannot move over water as scout
      * - cannot move more than one space as non-scout
@@ -234,20 +264,22 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            false,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                false,
+            ),
         );
         assert!(matches!(
             game_state.is_move_legal(Player::Local, Position(0, 0), Position(1, 0)),
             Err(MoveLegalityError::NotInTurn(Player::Local))
         ));
         assert!(matches!(
-            game_state.apply_move(Position(0, 0), Position(1, 0)),
+            game_state.move_piece(Position(0, 0), Position(1, 0)),
             Err(MoveError::IllegalMove(MoveLegalityError::NotInTurn(
                 Player::Local
             )))
@@ -260,13 +292,15 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            true,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                true,
+            ),
         );
 
         assert!(matches!(
@@ -275,7 +309,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.apply_move(Position(0, 0), Position(1, 0)),
+            game_state.move_piece(Position(0, 0), Position(1, 0)),
             Ok(())
         ));
 
@@ -296,13 +330,15 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            true,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                true,
+            ),
         );
 
         assert!(matches!(
@@ -311,7 +347,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.apply_move(Position(2, 0), Position(3, 0)),
+            game_state.move_piece(Position(2, 0), Position(3, 0)),
             Err(MoveError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
 
@@ -326,13 +362,15 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            true,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                true,
+            ),
         );
 
         assert!(matches!(
@@ -341,7 +379,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.apply_move(Position(9, 0), Position(8, 0)),
+            game_state.move_piece(Position(9, 0), Position(8, 0)),
             Err(MoveError::IllegalMove(
                 MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
             ))
@@ -362,13 +400,15 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: message_queue.clone(),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            false,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                false,
+            ),
         );
 
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
@@ -407,13 +447,15 @@ mod tests {
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
             }),
-            make_setup_output([
-                (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-            ]),
-            true,
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                ],
+                true,
+            ),
         );
 
         assert!(matches!(

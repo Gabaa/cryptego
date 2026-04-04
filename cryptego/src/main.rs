@@ -154,13 +154,8 @@ impl eframe::App for CryptegoApp {
                             .setup(*starting_player, &DEFAULT_PIECE_SETUP)
                             .unwrap();
 
-                        let is_my_turn = *starting_player;
                         return Some(move |protocol| AppState::Play {
-                            game_engine: Box::new(GameEngine::new(
-                                protocol,
-                                setup_output,
-                                is_my_turn,
-                            )),
+                            game_engine: Box::new(GameEngine::new(protocol, setup_output)),
                         });
                     }
 
@@ -279,11 +274,11 @@ mod debug_client {
         GameEngine::<FakeCommit, FakeTransport>::new(
             Protocol::new(FakeTransport {}),
             SetupOutput {
-                pp: (),
-                opponent_pp: (),
+                pp_own: (),
+                pp_peer: (),
                 piece_map,
+                is_starting_player: true,
             },
-            true,
         )
     }
 

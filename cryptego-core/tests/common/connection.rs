@@ -40,7 +40,7 @@ const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
 impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
     fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
-        eprintln!("{} receiving message", self.name);
+        eprintln!("{} waiting for message", self.name);
 
         let bytes = self
             .rx
@@ -50,11 +50,13 @@ impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
         let val = ciborium::from_reader(bytes.as_slice())
             .map_err(|e| TransportRecvError::DeserializeFailed(Arc::new(e)))?;
 
+        eprintln!("{} receiving message: {:?}", self.name, val);
+
         Ok(val)
     }
 
     fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
-        eprintln!("{} sending message", self.name);
+        eprintln!("{} sending message: {:?}", self.name, message);
 
         let mut buffer = Vec::new();
 

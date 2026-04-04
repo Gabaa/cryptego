@@ -149,11 +149,13 @@ mod testutils {
 
     pub fn make_setup_output(
         pieces: impl Into<HashMap<Position, Piece<TestCommitmentScheme>>>,
+        is_starting_player: bool,
     ) -> SetupOutput<TestCommitmentScheme> {
         SetupOutput {
-            pp: (),
-            opponent_pp: (),
+            pp_own: (),
+            pp_peer: (),
             piece_map: pieces.into(),
+            is_starting_player,
         }
     }
 

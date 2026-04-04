@@ -71,7 +71,7 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            if let Err(err) = self.game_engine.apply_move(origin, destination) {
+            if let Err(err) = self.game_engine.move_piece(origin, destination) {
                 toasts.add(Toast {
                     text: err.to_string().into(),
                     kind: ToastKind::Error,

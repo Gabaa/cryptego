@@ -123,7 +123,7 @@ impl eframe::App for CryptegoApp {
                     ui.text_edit_singleline(addr);
                     if ui.button("Join").clicked() {
                         let stream = std::net::TcpStream::connect(&*addr).unwrap();
-                        stream.set_nonblocking(false).unwrap();
+                        stream.set_nonblocking(true).unwrap();
                         let transport = TcpTransport::new(stream).unwrap();
                         return Some(AppState::Connected {
                             protocol: Protocol::new(transport),

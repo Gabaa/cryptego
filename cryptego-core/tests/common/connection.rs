@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        mpsc::{channel, Receiver, RecvTimeoutError, SendError, Sender},
+        mpsc::{channel, Receiver, Sender},
         Arc,
     },
     time::Duration,

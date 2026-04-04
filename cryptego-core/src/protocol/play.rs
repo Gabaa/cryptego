@@ -116,8 +116,8 @@ pub enum PlayOutput {
 }
 
 pub struct MoveOutput {
-    origin: Position,
-    destination: Position,
+    pub origin: Position,
+    pub destination: Position,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -168,7 +168,7 @@ mod tests {
             todo!()
         }
 
-        fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
     }

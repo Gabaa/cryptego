@@ -22,8 +22,15 @@ impl TcpTransport {
 impl<CS: CommitmentScheme> Transport<CS> for TcpTransport {
     fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
         let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
-        ciborium::from_reader(bounded_stream)
-            .map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
+        let message = ciborium::from_reader(bounded_stream);
+
+        if let Err(ciborium::de::Error::Io(err)) = &message
+            && err.kind() == std::io::ErrorKind::WouldBlock
+        {
+            return Err(TransportRecvError::NoMessage);
+        }
+
+        message.map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
     }
 
     fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {

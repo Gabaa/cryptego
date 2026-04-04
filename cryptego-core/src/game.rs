@@ -3,6 +3,7 @@
 use std::{collections::HashMap, error::Error};
 
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+use strum::Display;
 
 use crate::{
     model::{Piece, Position, Rank},
@@ -23,6 +24,12 @@ pub struct GameEngine<CS: CommitmentScheme, T: Transport<CS>> {
 
 impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     pub fn new(protocol: Protocol<CS, T>, setup_output: SetupOutput<CS>, is_my_turn: bool) -> Self {
+        let player_in_turn = if is_my_turn {
+            Player::Local
+        } else {
+            Player::Peer
+        };
+
         GameEngine {
             protocol,
             commit_ctx: CommitmentContext {
@@ -30,7 +37,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
                 pp_peer: setup_output.opponent_pp,
             },
             game_ctx: GameContext {
-                is_my_turn,
+                player_in_turn,
                 pieces: setup_output.piece_map,
             },
         }
@@ -42,11 +49,12 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
 
     pub fn is_move_legal(
         &self,
+        acting_player: Player,
         origin: Position,
         destination: Position,
     ) -> Result<(), MoveLegalityError> {
-        if !self.game_ctx.is_my_turn {
-            return Err(MoveLegalityError::NotInTurn);
+        if acting_player != self.game_ctx.player_in_turn {
+            return Err(MoveLegalityError::NotInTurn(acting_player));
         }
 
         let piece_at_origin = match self.game_ctx.pieces.get(&origin) {
@@ -54,9 +62,14 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
             None => return Err(MoveLegalityError::NoPieceAtOrigin),
         };
 
-        let piece_to_move = match piece_at_origin {
-            Piece::Friendly(friendly_piece) => friendly_piece,
-            Piece::Enemy(_) => return Err(MoveLegalityError::CannotMoveEnemyPiece),
+        match (piece_at_origin, acting_player) {
+            (Piece::Friendly(_), Player::Local) => {
+                // OK
+            }
+            (Piece::Enemy(_), Player::Peer) => {
+                // OK
+            }
+            _ => return Err(MoveLegalityError::CannotMoveEnemyPiece(acting_player)),
         };
 
         Ok(())
@@ -71,13 +84,13 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     }
 
     pub fn apply_move(&mut self, origin: Position, destination: Position) -> Result<(), MoveError> {
-        self.is_move_legal(origin, destination)?;
+        self.is_move_legal(Player::Local, origin, destination)?;
 
         if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
             self.game_ctx.pieces.insert(destination, piece);
         }
 
-        self.game_ctx.is_my_turn = false;
+        self.game_ctx.player_in_turn = Player::Peer;
 
         Ok(())
     }
@@ -87,20 +100,41 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     /// Returns `Ok(())` if the peer has made a move and it has been successfully processed in this
     /// call, and returns `Err(..)` otherwise.
     pub fn poll_peer_move(&mut self) -> Result<(), PollPeerMoveError> {
-        if self.game_ctx.is_my_turn {
+        if self.game_ctx.player_in_turn != Player::Peer {
             return Err(PollPeerMoveError::PeerNotInTurn);
         }
 
         match self.protocol.receive_move() {
-            Ok(_move_output) => {
-                // TODO!!!
-
+            Ok(move_output) => {
+                self.apply_peer_move(move_output.origin, move_output.destination)?;
                 Ok(())
             }
             Err(PlayError::NoMessageReceived) => Err(PollPeerMoveError::NoPeerMove),
             Err(err) => todo!("{:?}", err),
         }
     }
+
+    fn apply_peer_move(
+        &mut self,
+        origin: Position,
+        destination: Position,
+    ) -> Result<(), MoveLegalityError> {
+        self.is_move_legal(Player::Peer, origin, destination)?;
+
+        if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
+            self.game_ctx.pieces.insert(destination, piece);
+        }
+
+        self.game_ctx.player_in_turn = Player::Local;
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Display, Clone, Copy, PartialEq, Eq)]
+pub enum Player {
+    Local,
+    Peer,
 }
 
 /// Context for handling commitments.
@@ -113,16 +147,16 @@ pub struct CommitmentContext<CS: CommitmentScheme> {
 /// Current game state.
 #[derive(Debug)]
 pub struct GameContext<CS: CommitmentScheme> {
-    is_my_turn: bool,
+    player_in_turn: Player,
     pieces: HashMap<Position, Piece<CS>>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum MoveLegalityError {
-    #[error("cannot move out of turn")]
-    NotInTurn,
-    #[error("cannot move enemy pieces")]
-    CannotMoveEnemyPiece,
+    #[error("cannot move out of turn: player {0}")]
+    NotInTurn(Player),
+    #[error("cannot move enemy pieces: player {0}")]
+    CannotMoveEnemyPiece(Player),
     #[error("no piece at origin")]
     NoPieceAtOrigin,
 }
@@ -139,6 +173,8 @@ pub enum PollPeerMoveError {
     NoPeerMove,
     #[error("peer is not in turn")]
     PeerNotInTurn,
+    #[error("illegal peer move")]
+    IllegalPeerMove(#[from] MoveLegalityError),
 }
 
 #[cfg(test)]
@@ -207,12 +243,14 @@ mod tests {
             false,
         );
         assert!(matches!(
-            game_state.is_move_legal(Position(0, 0), Position(1, 0)),
-            Err(MoveLegalityError::NotInTurn)
+            game_state.is_move_legal(Player::Local, Position(0, 0), Position(1, 0)),
+            Err(MoveLegalityError::NotInTurn(Player::Local))
         ));
         assert!(matches!(
             game_state.apply_move(Position(0, 0), Position(1, 0)),
-            Err(MoveError::IllegalMove(MoveLegalityError::NotInTurn))
+            Err(MoveError::IllegalMove(MoveLegalityError::NotInTurn(
+                Player::Local
+            )))
         ));
     }
 
@@ -232,7 +270,7 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.is_move_legal(Position(0, 0), Position(1, 0)),
+            game_state.is_move_legal(Player::Local, Position(0, 0), Position(1, 0)),
             Ok(())
         ));
 
@@ -249,7 +287,7 @@ mod tests {
                 ..
             }))
         ));
-        assert!(!game_state.game_ctx.is_my_turn);
+        assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
     }
 
     #[test]
@@ -268,7 +306,7 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.is_move_legal(Position(2, 0), Position(3, 0)),
+            game_state.is_move_legal(Player::Local, Position(2, 0), Position(3, 0)),
             Err(MoveLegalityError::NoPieceAtOrigin)
         ));
 
@@ -279,7 +317,7 @@ mod tests {
 
         assert!(game_state.piece_at(Position(2, 0)).is_none());
         assert!(game_state.piece_at(Position(3, 0)).is_none());
-        assert!(game_state.game_ctx.is_my_turn);
+        assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
     #[test]
@@ -298,14 +336,14 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.is_move_legal(Position(9, 0), Position(8, 0)),
-            Err(MoveLegalityError::CannotMoveEnemyPiece)
+            game_state.is_move_legal(Player::Local, Position(9, 0), Position(8, 0)),
+            Err(MoveLegalityError::CannotMoveEnemyPiece(Player::Local))
         ));
 
         assert!(matches!(
             game_state.apply_move(Position(9, 0), Position(8, 0)),
             Err(MoveError::IllegalMove(
-                MoveLegalityError::CannotMoveEnemyPiece
+                MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
             ))
         ));
 
@@ -314,7 +352,7 @@ mod tests {
             Some(Piece::Enemy(EnemyPiece { .. }))
         ));
         assert!(game_state.piece_at(Position(8, 0)).is_none());
-        assert!(game_state.game_ctx.is_my_turn);
+        assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
     #[test]
@@ -333,7 +371,7 @@ mod tests {
             false,
         );
 
-        assert!(!game_state.game_ctx.is_my_turn);
+        assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
 
         assert!(matches!(
             game_state.poll_peer_move(),
@@ -348,14 +386,19 @@ mod tests {
                 Position(8, 0),
             ))));
 
-        assert!(matches!(game_state.poll_peer_move(), Ok(())));
+        let peer_move_result = game_state.poll_peer_move();
+        assert!(
+            matches!(peer_move_result, Ok(())),
+            "expected successful peer move but got: {:?}",
+            peer_move_result
+        );
 
         assert!(game_state.piece_at(Position(9, 0)).is_none());
         assert!(matches!(
             game_state.piece_at(Position(8, 0)),
             Some(Piece::Enemy(EnemyPiece { .. }))
         ));
-        assert!(game_state.game_ctx.is_my_turn);
+        assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
     #[test]

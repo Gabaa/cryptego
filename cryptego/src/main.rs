@@ -4,7 +4,7 @@ use std::{io, mem::swap, net::TcpListener};
 
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
-    game::GameEngine,
+    game::{GameEngine, PollPeerMoveError},
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
@@ -196,11 +196,17 @@ impl eframe::App for CryptegoApp {
         }
     }
 
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if let AppState::Play { game_engine } = &mut self.state {
             match game_engine.poll_peer_move() {
-                Ok(_) => todo!(),
-                Err(_) => todo!(),
+                Err(PollPeerMoveError::IllegalPeerMove(err)) => {
+                    eprintln!("Peer made illegal move: {}", err);
+                }
+                Ok(())
+                | Err(PollPeerMoveError::PeerNotInTurn)
+                | Err(PollPeerMoveError::NoPeerMove) => {
+                    // do nothing
+                }
             }
         }
     }
@@ -386,7 +392,7 @@ mod debug_client {
             todo!()
         }
 
-        fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             todo!()
         }
     }

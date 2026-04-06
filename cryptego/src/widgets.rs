@@ -3,7 +3,7 @@ use std::hash::Hash;
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use cryptego_core::{game::GameEngine, model::Position, transport::Transport};
 use eframe::egui::{
-    self, Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
+    Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 
@@ -20,7 +20,7 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui, toasts: &mut Toasts) {
         const CELL_SPACING: f32 = 4.0;
         ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING);
         const FRAME_PADDING: f32 = 0.0;
@@ -33,10 +33,6 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
 
         let mut origin = None;
         let mut destination = None;
-
-        let mut toasts = Toasts::new()
-            .anchor(Align2::RIGHT_BOTTOM, (-10.0, -10.0)) // 10 units from the bottom right corner
-            .direction(egui::Direction::BottomUp);
 
         ui.scope(|ui| {
             ui.visuals_mut().widgets.inactive.bg_fill = Color32::TRANSPARENT;
@@ -82,9 +78,6 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
                 });
             }
         }
-
-        // Show and update all toasts
-        toasts.show(ui);
     }
 }
 

@@ -13,6 +13,7 @@ use cryptego_core::{
 };
 use cryptego_transport::TcpTransport;
 use eframe::egui;
+use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 
 use crate::widgets::Board;
 
@@ -46,6 +47,10 @@ impl CryptegoApp {
 
 impl eframe::App for CryptegoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let mut toasts = Toasts::new()
+            .anchor(egui::Align2::CENTER_TOP, (0.0, 10.0)) // 10 units from the bottom right corner
+            .direction(egui::Direction::TopDown);
+
         match &mut self.state {
             AppState::Initial => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -107,7 +112,20 @@ impl eframe::App for CryptegoApp {
                         // TODO: do not unwrap
                         let addr = listener.local_addr().unwrap();
                         egui::CentralPanel::default().show_inside(ui, |ui| {
-                            ui.heading(format!("Listening on {}...", addr));
+                            ui.horizontal(|ui| {
+                                ui.heading(format!("Listening on {}...", addr));
+                                if ui.button("Copy").clicked() {
+                                    ui.copy_text(addr.to_string());
+                                    toasts.add(Toast {
+                                        kind: ToastKind::Info,
+                                        text: "Copied address to clipboard.".into(),
+                                        options: ToastOptions::default()
+                                            .duration_in_seconds(2.0)
+                                            .show_progress(true),
+                                        ..Default::default()
+                                    });
+                                }
+                            });
                             if ui.button("Back").clicked() {
                                 self.state = AppState::Host {};
                             }
@@ -179,16 +197,18 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Play { game_engine, .. } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board", game_engine).show(ui);
+                    Board::new("board", game_engine).show(ui, &mut toasts);
                 });
             }
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_engine } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_engine).show(ui);
+                    Board::new("board_debug", game_engine).show(ui, &mut toasts);
                 });
             }
         }
+
+        toasts.show(ui);
     }
 
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {

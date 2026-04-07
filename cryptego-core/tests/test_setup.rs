@@ -29,13 +29,12 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
         let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv()? else {
             panic!("expected public parameters")
         };
-        let pp = pp.into_owned();
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::from_commitments(&crs))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(crs))?;
         let (cms, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::from_commitments(&cms))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(cms))?;
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -49,28 +48,28 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
                 .iter()
                 .map(|v| PedersenCommitment::commit(&pp, v))
                 .collect::<(Vec<_>, Vec<_>)>();
-            conn.send(Message::<PedersenCommitment>::from_commitments(
-                &faked_commitments,
+            conn.send(Message::<PedersenCommitment>::Commitments(
+                faked_commitments,
             ))?;
 
             let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv()? else {
                 panic!("expected choice");
             };
 
-            match choice.into_owned() {
+            match choice {
                 RevealPermutationAndBlinding => {
                     // oh no. just do something.
-                    conn.send(Message::<PedersenCommitment>::from_permutation(
-                        &(0..40).collect::<Vec<_>>(),
+                    conn.send(Message::<PedersenCommitment>::Permutation(
+                        (0..40).collect::<Vec<_>>(),
                     ))?;
-                    conn.send(Message::<PedersenCommitment>::from_randomness(&randomness))?;
+                    conn.send(Message::<PedersenCommitment>::Randomness(randomness))?;
                 }
                 RevealInnerValues => {
                     // this is what we prepared for!
-                    conn.send(Message::<PedersenCommitment>::from_openings(&(
+                    conn.send(Message::<PedersenCommitment>::Openings(
                         faked_values,
                         randomness,
-                    )))?;
+                    ))?;
                 }
             }
         }
@@ -100,13 +99,12 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
         let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv()? else {
             panic!("expected public parameters")
         };
-        let pp = pp.into_owned();
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::from_commitments(&crs))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(crs.clone()))?;
         let (cms, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::from_commitments(&cms))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(cms.clone()))?;
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -120,22 +118,22 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
             let added_commitments =
                 PedersenCommitment::add_all_commitments(&pp, &crs, &blinding_commitments);
 
-            conn.send(Message::<PedersenCommitment>::from_commitments(
-                &added_commitments,
+            conn.send(Message::<PedersenCommitment>::Commitments(
+                added_commitments,
             ))?;
 
             let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv()? else {
                 panic!("expected choice");
             };
 
-            match choice.into_owned() {
+            match choice {
                 RevealPermutationAndBlinding => {
                     // this is what we prepared for!
-                    conn.send(Message::<PedersenCommitment>::from_permutation(
-                        &(0..40).collect::<Vec<_>>(),
+                    conn.send(Message::<PedersenCommitment>::Permutation(
+                        (0..40).collect::<Vec<_>>(),
                     ))?;
-                    conn.send(Message::<PedersenCommitment>::from_randomness(
-                        &blinding_randomness,
+                    conn.send(Message::<PedersenCommitment>::Randomness(
+                        blinding_randomness,
                     ))?;
                 }
                 RevealInnerValues => {
@@ -144,10 +142,10 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                         .iter()
                         .map(|r| Value::from(*r as isize as u32))
                         .collect::<Vec<_>>();
-                    conn.send(Message::<PedersenCommitment>::from_openings(&(
+                    conn.send(Message::<PedersenCommitment>::Openings(
                         faked_values,
                         blinding_randomness,
-                    )))?;
+                    ))?;
                 }
             }
         }

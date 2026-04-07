@@ -18,8 +18,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     ) -> Result<PlayOutput, PlayError> {
         // TODO: remember which commitments are already open
 
-        self.transport
-            .send(Message::from_move(&(origin, destination)))?;
+        self.transport.send(Message::Move(origin, destination))?;
         self.open_move(piece)?;
 
         // TODO: if scout move, open rank
@@ -40,24 +39,24 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     }
 
     pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError> {
-        let mov = match self.transport.recv() {
-            Ok(Message::Move(mov)) => mov,
+        let (origin, destination) = match self.transport.recv() {
+            Ok(Message::Move(origin, destination)) => (origin, destination),
             Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
             Err(TransportRecvError::NoMessage) => return Err(PlayError::NoMessageReceived),
             Err(err) => return Err(err)?,
         };
 
         Ok(MoveOutput {
-            origin: mov.0,
-            destination: mov.1,
+            origin,
+            destination,
         })
     }
 
     fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
-        self.transport.send(Message::from_opening(&(
+        self.transport.send(Message::Opening(
             piece.move_com.value().clone(),
             piece.move_com.randomness().clone(),
-        )))?;
+        ))?;
         Ok(())
     }
 
@@ -66,11 +65,10 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<bool, PlayError> {
-        let Message::Opening(opening) = self.transport.recv()? else {
+        let Message::Opening(v, r) = self.transport.recv()? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
 
-        let (v, r) = opening.into_owned();
         if !CS::open(pp, &v, &r, &piece.move_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
@@ -80,10 +78,10 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     }
 
     fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
-        self.transport.send(Message::from_opening(&(
+        self.transport.send(Message::Opening(
             piece.rank_com.value().clone(),
             piece.rank_com.randomness().clone(),
-        )))?;
+        ))?;
         Ok(())
     }
 
@@ -92,11 +90,10 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<Rank, PlayError> {
-        let Message::Opening(opening) = self.transport.recv()? else {
+        let Message::Opening(v, r) = self.transport.recv()? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
 
-        let (v, r) = opening.into_owned();
         if !CS::open(pp, &v, &r, &piece.rank_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
@@ -164,7 +161,7 @@ mod tests {
     }
 
     impl<CS: CommitmentScheme> Transport<CS> for MockTransport {
-        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+        fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
             todo!()
         }
 

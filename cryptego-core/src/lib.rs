@@ -21,12 +21,12 @@ mod testutils {
         transport::{Message, Transport, TransportRecvError, TransportSendError},
     };
 
-    pub struct TestTransport<'a, CS: CommitmentScheme> {
-        pub message_queue: Arc<Mutex<VecDeque<Message<'a, CS>>>>,
+    pub struct TestTransport<CS: CommitmentScheme> {
+        pub message_queue: Arc<Mutex<VecDeque<Message<CS>>>>,
     }
 
-    impl<'a, CS: CommitmentScheme> Transport<CS> for TestTransport<'a, CS> {
-        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+    impl<CS: CommitmentScheme> Transport<CS> for TestTransport<CS> {
+        fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
             self.message_queue
                 .lock()
                 .unwrap()

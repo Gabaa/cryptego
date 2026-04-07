@@ -20,7 +20,7 @@ impl TcpTransport {
 }
 
 impl<CS: CommitmentScheme> Transport<CS> for TcpTransport {
-    fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+    fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
         let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
         let message = ciborium::from_reader(bounded_stream);
 

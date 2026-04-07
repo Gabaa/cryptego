@@ -210,7 +210,6 @@ pub enum PollPeerMoveError {
 #[cfg(test)]
 mod tests {
     use std::{
-        borrow::Cow,
         collections::VecDeque,
         sync::{Arc, Mutex},
     };
@@ -218,6 +217,7 @@ mod tests {
     use crate::{
         model::{EnemyPiece, FriendlyPiece, Rank},
         testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
+        transport::Message,
     };
 
     use super::*;
@@ -421,10 +421,7 @@ mod tests {
         message_queue
             .lock()
             .unwrap()
-            .push_back(crate::transport::Message::Move(Cow::Owned((
-                Position(9, 0),
-                Position(8, 0),
-            ))));
+            .push_back(Message::Move(Position(9, 0), Position(8, 0)));
 
         let peer_move_result = game_state.poll_peer_move();
         assert!(

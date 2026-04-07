@@ -59,7 +59,6 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
                 "expected public parameters",
             ));
         };
-        let pp: CS::PublicParameters = pp.into_owned();
 
         // Create commitments
         let known_rank_commitments: Vec<KnownCommitment<CS>> = ranks
@@ -80,13 +79,13 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             .map(|c| c.commitment().clone())
             .collect();
         self.transport
-            .send(Message::from_commitments(&rank_commitments))?;
+            .send(Message::Commitments(rank_commitments))?;
         let move_commitments: Vec<CS::Commitment> = known_move_commitments
             .iter()
             .map(|c| c.commitment().clone())
             .collect();
         self.transport
-            .send(Message::from_commitments(&move_commitments))?;
+            .send(Message::Commitments(move_commitments))?;
 
         // Prove correct rank commitments
         let rank_proof_input = ProofInput::new(&pp, &known_rank_commitments);
@@ -124,7 +123,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
         // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
-        self.transport.send(Message::from_public_parameters(&pp))?;
+        self.transport.send(Message::PublicParameters(pp.clone()))?;
 
         // Receive commitments
         let Message::Commitments(rank_commitments) = self.transport.recv()? else {
@@ -132,13 +131,11 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
                 "expected rank commitments",
             ));
         };
-        let rank_commitments = rank_commitments.into_owned();
         let Message::Commitments(move_commitments) = self.transport.recv()? else {
             return Err(SetupError::WrongMessageReceived(
                 "expected move commitments",
             ));
         };
-        let move_commitments = move_commitments.into_owned();
 
         // Verify correct rank commitments
         let mut rank_counts = HashMap::new();

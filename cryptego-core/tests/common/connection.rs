@@ -39,7 +39,7 @@ impl LocalProtocolConnection {
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
 impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
-    fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+    fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
         eprintln!("{} waiting for message", self.name);
 
         let bytes = self

@@ -403,7 +403,7 @@ mod debug_client {
     pub struct FakeTransport {}
 
     impl<CS: CommitmentScheme> Transport<CS> for FakeTransport {
-        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+        fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
             todo!()
         }
 

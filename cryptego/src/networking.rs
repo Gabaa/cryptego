@@ -1,0 +1,137 @@
+use std::net::SocketAddr;
+
+use cryptego_commit::pedersen::PedersenCommitment;
+use cryptego_core::{
+    protocol::{
+        setup::{SetupError, SetupOutput},
+        Protocol,
+    },
+    transport::TransportRecvError,
+};
+use cryptego_transport::TcpTransport;
+use tokio::{
+    net::{TcpListener, TcpStream},
+    runtime::Builder,
+    select,
+    sync::mpsc::{
+        self,
+        error::{SendError, TryRecvError},
+    },
+};
+
+use crate::DEFAULT_PIECE_SETUP;
+
+pub struct NetworkThreadHandler {
+    tx_cmd: mpsc::Sender<Command>,
+    rx_event: mpsc::Receiver<Event>,
+}
+
+impl NetworkThreadHandler {
+    pub fn spawn_networking_thread() -> NetworkThreadHandler {
+        let rt = Builder::new_current_thread().enable_all().build().unwrap();
+
+        let (tx_cmd, rx_cmd) = mpsc::channel(16);
+        let (tx_event, rx_event) = mpsc::channel(16);
+
+        let _ = std::thread::spawn(move || rt.block_on(networking_thread(rx_cmd, tx_event)));
+
+        NetworkThreadHandler { tx_cmd, rx_event }
+    }
+
+    pub fn push_command(&mut self, cmd: Command) -> Result<(), SendError<Command>> {
+        self.tx_cmd.blocking_send(cmd)
+    }
+
+    pub fn next_event(&mut self) -> Option<Event> {
+        match self.rx_event.try_recv() {
+            Ok(event) => Some(event),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Event::PeerDisconnected),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Command {
+    StartListening,
+    Connect(String),
+}
+
+#[derive(Debug)]
+pub enum Event {
+    Listening(SocketAddr),
+    ConnectedToPeer(SocketAddr),
+    PeerDisconnected,
+    ReadyToPlay(Box<SetupOutput<PedersenCommitment>>),
+}
+
+async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
+    loop {
+        // Wait for command to start listening or connect to peer.
+        let (stream, remote_addr, is_starting_player) = match rx_cmd.recv().await {
+            Some(Command::StartListening) => {
+                // Start listening for connections.
+                let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+                // Notify main thread that we have started listening.
+                let addr = listener.local_addr().unwrap();
+                tx_event.send(Event::Listening(addr)).await.unwrap();
+
+                match listener.accept().await {
+                    Ok((stream, remote_addr)) => (stream, remote_addr, true),
+                    Err(err) => todo!("error: {err}"),
+                }
+            }
+            Some(Command::Connect(remote_addr)) => {
+                // Connect to remote address.
+                match TcpStream::connect(remote_addr).await {
+                    Ok(stream) => {
+                        let remote_addr = stream.peer_addr().unwrap();
+                        (stream, remote_addr, false)
+                    }
+                    Err(err) => todo!("error: {err}"),
+                }
+            }
+            _ => todo!("expected StartListening or Connect"),
+        };
+
+        // Notify main thread that we have connected to a peer.
+        tx_event
+            .send(Event::ConnectedToPeer(remote_addr))
+            .await
+            .unwrap();
+
+        let transport = TcpTransport::<PedersenCommitment>::new(stream).unwrap();
+        let mut protocol = Protocol::new(transport);
+
+        // TODO: wait for command to run setup. (including piece setup?)
+
+        let setup_output = match protocol
+            .setup(is_starting_player, &DEFAULT_PIECE_SETUP)
+            .await
+        {
+            Ok(setup_output) => setup_output,
+            Err(SetupError::RecvError(TransportRecvError::PeerDisconnected)) => {
+                tx_event
+                    .send(Event::ConnectedToPeer(remote_addr))
+                    .await
+                    .unwrap();
+                continue;
+            }
+            Err(err) => todo!("error: {err}"),
+        };
+
+        tx_event
+            .send(Event::ReadyToPlay(Box::new(setup_output)))
+            .await
+            .unwrap();
+
+        select! {
+            cmd = rx_cmd.recv() => {
+                // TODO
+                todo!("{cmd:?}")
+            }
+
+        };
+    }
+}

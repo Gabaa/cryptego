@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use async_trait::async_trait;
 use cryptego_commit::CommitmentScheme;
 use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
 
@@ -38,14 +39,12 @@ impl LocalProtocolConnection {
 
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
+#[async_trait]
 impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
-    fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
+    async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
         eprintln!("{} waiting for message", self.name);
 
-        let bytes = self
-            .rx
-            .recv_timeout(RECV_TIMEOUT)
-            .map_err(|_| TransportRecvError::NoMessage)?;
+        let bytes = self.rx.recv_timeout(RECV_TIMEOUT).unwrap();
 
         let val = ciborium::from_reader(bytes.as_slice())
             .map_err(|e| TransportRecvError::DeserializeFailed(Arc::new(e)))?;
@@ -55,7 +54,7 @@ impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
         Ok(val)
     }
 
-    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+    async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
         eprintln!("{} sending message: {:?}", self.name, message);
 
         let mut buffer = Vec::new();

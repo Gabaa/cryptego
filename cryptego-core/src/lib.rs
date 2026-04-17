@@ -9,11 +9,13 @@ mod testutils {
         collections::{HashMap, VecDeque},
         ops::Add,
         result::Result,
-        sync::{Arc, Mutex},
+        sync::Arc,
     };
 
+    use async_trait::async_trait;
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use serde::{Deserialize, Serialize};
+    use tokio::sync::Mutex;
 
     use crate::{
         model::{KnownCommitment, Piece, Position, Rank},
@@ -25,16 +27,28 @@ mod testutils {
         pub message_queue: Arc<Mutex<VecDeque<Message<CS>>>>,
     }
 
+    impl<CS: CommitmentScheme> TestTransport<CS> {
+        pub fn new() -> Self {
+            TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }
+        }
+    }
+
+    #[async_trait]
     impl<CS: CommitmentScheme> Transport<CS> for TestTransport<CS> {
-        fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
-            self.message_queue
-                .lock()
-                .unwrap()
-                .pop_front()
-                .ok_or(TransportRecvError::NoMessage)
+        async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
+            loop {
+                let mut queue = self.message_queue.lock().await;
+
+                match queue.pop_front() {
+                    Some(message) => return Ok(message),
+                    None => tokio::task::yield_now().await,
+                }
+            }
         }
 
-        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
+        async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
     }

@@ -55,7 +55,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         &self,
         acting_player: Player,
         origin: Position,
-        destination: Position,
+        _destination: Position,
     ) -> Result<(), MoveLegalityError> {
         if acting_player != self.game_ctx.player_in_turn {
             return Err(MoveLegalityError::NotInTurn(acting_player));
@@ -79,7 +79,11 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         Ok(())
     }
 
-    pub fn move_piece(&mut self, origin: Position, destination: Position) -> Result<(), MoveError> {
+    pub async fn move_piece(
+        &mut self,
+        origin: Position,
+        destination: Position,
+    ) -> Result<(), MoveError> {
         self.is_move_legal(Player::Local, origin, destination)?;
 
         let piece = match self.game_ctx.pieces.remove(&origin) {
@@ -96,13 +100,16 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
             Some(Piece::Friendly(_)) => Err(MoveLegalityError::CannotMoveIntoOwnPiece),
             None => Ok(None),
         }?;
-        let play_output = self.protocol.perform_move(
-            origin,
-            destination,
-            origin_piece,
-            destination_piece,
-            &self.commit_ctx.pp_peer,
-        )?;
+        let play_output = self
+            .protocol
+            .perform_move(
+                origin,
+                destination,
+                origin_piece,
+                destination_piece,
+                &self.commit_ctx.pp_peer,
+            )
+            .await?;
 
         match play_output {
             PlayOutput::Move | PlayOutput::Battle(BattleOutcome::Win) => {
@@ -125,17 +132,16 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     ///
     /// Returns `Ok(())` if the peer has made a move and it has been successfully processed in this
     /// call, and returns `Err(..)` otherwise.
-    pub fn poll_peer_move(&mut self) -> Result<(), PollPeerMoveError> {
+    pub async fn wait_for_peer_move(&mut self) -> Result<(), PollPeerMoveError> {
         if self.game_ctx.player_in_turn != Player::Peer {
             return Err(PollPeerMoveError::PeerNotInTurn);
         }
 
-        match self.protocol.receive_move() {
+        match self.protocol.receive_move().await {
             Ok(move_output) => {
                 self.apply_peer_move(move_output.origin, move_output.destination)?;
                 Ok(())
             }
-            Err(PlayError::NoMessageReceived) => Err(PollPeerMoveError::NoPeerMove),
             Err(err) => todo!("{:?}", err),
         }
     }
@@ -199,8 +205,6 @@ pub enum MoveError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum PollPeerMoveError {
-    #[error("no peer move available")]
-    NoPeerMove,
     #[error("peer is not in turn")]
     PeerNotInTurn,
     #[error("illegal peer move")]
@@ -209,10 +213,9 @@ pub enum PollPeerMoveError {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        collections::VecDeque,
-        sync::{Arc, Mutex},
-    };
+    use std::{collections::VecDeque, sync::Arc};
+
+    use tokio::sync::Mutex;
 
     use crate::{
         model::{EnemyPiece, FriendlyPiece, Rank},
@@ -258,8 +261,8 @@ mod tests {
      * - win when flag is captured
      */
 
-    #[test]
-    fn moves_are_illegal_when_not_in_turn() {
+    #[tokio::test]
+    async fn moves_are_illegal_when_not_in_turn() {
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -279,15 +282,15 @@ mod tests {
             Err(MoveLegalityError::NotInTurn(Player::Local))
         ));
         assert!(matches!(
-            game_state.move_piece(Position(0, 0), Position(1, 0)),
+            game_state.move_piece(Position(0, 0), Position(1, 0)).await,
             Err(MoveError::IllegalMove(MoveLegalityError::NotInTurn(
                 Player::Local
             )))
         ));
     }
 
-    #[test]
-    fn moves_can_be_legal_when_in_turn() {
+    #[tokio::test]
+    async fn moves_can_be_legal_when_in_turn() {
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -309,7 +312,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.move_piece(Position(0, 0), Position(1, 0)),
+            game_state.move_piece(Position(0, 0), Position(1, 0)).await,
             Ok(())
         ));
 
@@ -324,8 +327,8 @@ mod tests {
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
     }
 
-    #[test]
-    fn moving_nothing_is_illegal() {
+    #[tokio::test]
+    async fn moving_nothing_is_illegal() {
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -347,7 +350,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.move_piece(Position(2, 0), Position(3, 0)),
+            game_state.move_piece(Position(2, 0), Position(3, 0)).await,
             Err(MoveError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
 
@@ -356,8 +359,8 @@ mod tests {
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
-    #[test]
-    fn moving_enemy_pieces_is_illegal() {
+    #[tokio::test]
+    async fn moving_enemy_pieces_is_illegal() {
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -379,7 +382,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_state.move_piece(Position(9, 0), Position(8, 0)),
+            game_state.move_piece(Position(9, 0), Position(8, 0)).await,
             Err(MoveError::IllegalMove(
                 MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
             ))
@@ -393,8 +396,8 @@ mod tests {
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
-    #[test]
-    fn peer_can_have_move_when_in_turn() {
+    #[tokio::test]
+    async fn peer_can_have_move_when_in_turn() {
         let message_queue = Arc::new(Mutex::new(VecDeque::new()));
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
@@ -413,17 +416,12 @@ mod tests {
 
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
 
-        assert!(matches!(
-            game_state.poll_peer_move(),
-            Err(PollPeerMoveError::NoPeerMove)
-        ));
-
         message_queue
             .lock()
-            .unwrap()
+            .await
             .push_back(Message::Move(Position(9, 0), Position(8, 0)));
 
-        let peer_move_result = game_state.poll_peer_move();
+        let peer_move_result = game_state.wait_for_peer_move().await;
         assert!(
             matches!(peer_move_result, Ok(())),
             "expected successful peer move but got: {:?}",
@@ -438,8 +436,8 @@ mod tests {
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
     }
 
-    #[test]
-    fn peer_cannot_have_move_when_not_in_turn() {
+    #[tokio::test]
+    async fn peer_cannot_have_move_when_not_in_turn() {
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -456,7 +454,7 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.poll_peer_move(),
+            game_state.wait_for_peer_move().await,
             Err(PollPeerMoveError::PeerNotInTurn)
         ));
     }

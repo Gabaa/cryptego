@@ -1,25 +1,24 @@
+mod networking;
 mod widgets;
-
-use std::{io, mem::swap, net::TcpListener};
 
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
-    game::{GameEngine, PollPeerMoveError},
+    game::GameEngine,
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
         Sergeant, Spy,
     },
-    protocol::Protocol,
 };
 use cryptego_transport::TcpTransport;
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 
-use crate::widgets::Board;
+use crate::{
+    networking::{Command, Event, NetworkThreadHandler},
+    widgets::Board,
+};
 
 fn main() -> Result<(), eframe::Error> {
-    // TODO: add networking thread with channels
-
     // TODO: add stats behind an Arc<RwLock<Stats>>.
 
     let native_options = eframe::NativeOptions {
@@ -29,18 +28,53 @@ fn main() -> Result<(), eframe::Error> {
     eframe::run_native(
         "Cryptego",
         native_options,
-        Box::new(|cc| Ok(Box::new(CryptegoApp::new(cc)))),
+        Box::new(|cc| {
+            let nth = NetworkThreadHandler::spawn_networking_thread();
+            let app = CryptegoApp::new(cc, nth);
+
+            Ok(Box::new(app))
+        }),
     )
 }
 
 struct CryptegoApp {
     state: AppState,
+    network_thread_handler: NetworkThreadHandler,
+}
+
+enum AppState {
+    Initial,
+    // Hosting
+    Host,
+    HostListening {
+        listen_addr: Option<String>,
+    },
+    // Joining
+    Join {
+        addr: String,
+    },
+    // Connecting to peer
+    Connecting,
+    // Connected, ready for setup.
+    Connected,
+    // Setup completed, ready for play.
+    Play {
+        game_engine: Box<GameEngine<PedersenCommitment, TcpTransport<PedersenCommitment>>>,
+    },
+    #[cfg(feature = "debug_client")]
+    Debug {
+        game_engine: GameEngine<debug_client::FakeCommit, debug_client::FakeTransport>,
+    },
 }
 
 impl CryptegoApp {
-    fn new(_cc: &eframe::CreationContext) -> CryptegoApp {
+    fn new(
+        _cc: &eframe::CreationContext,
+        network_thread_handler: NetworkThreadHandler,
+    ) -> CryptegoApp {
         CryptegoApp {
             state: AppState::Initial,
+            network_thread_handler,
         }
     }
 }
@@ -61,7 +95,7 @@ impl eframe::App for CryptegoApp {
                         ui.separator();
 
                         if ui.selectable_label(false, "Host").clicked() {
-                            self.state = AppState::Host {}
+                            self.state = AppState::Host
                         }
 
                         if ui.selectable_label(false, "Join").clicked() {
@@ -83,35 +117,27 @@ impl eframe::App for CryptegoApp {
                     });
                 });
             }
-            AppState::Host { .. } => {
+            AppState::Host => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.heading("Hosting");
                     if ui.button("Host").clicked() {
-                        // TODO: do not unwrap
-                        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-                        listener.set_nonblocking(true).unwrap();
-
-                        self.state = AppState::HostListening { listener }
+                        self.network_thread_handler
+                            .push_command(Command::StartListening)
+                            .unwrap();
+                        self.state = AppState::HostListening { listen_addr: None };
                     }
                     if ui.button("Back").clicked() {
                         self.state = AppState::Initial;
                     }
                 });
             }
-            AppState::HostListening { ref listener } => {
-                match listener.accept() {
-                    Ok((stream, _addr)) => {
-                        stream.set_nonblocking(false).unwrap();
-                        let transport = TcpTransport::new(stream).unwrap();
-                        self.state = AppState::Connected {
-                            protocol: Protocol::new(transport),
-                            starting_player: true,
-                        };
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                        // TODO: do not unwrap
-                        let addr = listener.local_addr().unwrap();
-                        egui::CentralPanel::default().show_inside(ui, |ui| {
+            AppState::HostListening { ref listen_addr } => {
+                let response = egui::CentralPanel::default().show_inside(ui, |ui| {
+                    match listen_addr {
+                        None => {
+                            ui.heading("Listening...");
+                        }
+                        Some(addr) => {
                             ui.horizontal(|ui| {
                                 ui.heading(format!("Listening on {}...", addr));
                                 if ui.button("Copy").clicked() {
@@ -126,13 +152,35 @@ impl eframe::App for CryptegoApp {
                                     });
                                 }
                             });
-                            if ui.button("Back").clicked() {
-                                self.state = AppState::Host {};
-                            }
-                        });
+                        }
                     }
-                    Err(e) => panic!("io error: {e}"),
-                };
+
+                    if ui.button("Back").clicked() {
+                        return Some(AppState::Host);
+                    }
+
+                    None
+                });
+
+                if let Some(state) = response.inner {
+                    self.state = state;
+                }
+
+                // match listener.accept() {
+                //     Ok((stream, _addr)) => {
+                //         stream.set_nonblocking(false).unwrap();
+                //         let transport = TcpTransport::new(stream).unwrap();
+                //         self.state = AppState::Connected {
+                //             protocol: Protocol::new(transport),
+                //             starting_player: true,
+                //         };
+                //     }
+                //     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                //         // TODO: do not unwrap
+                //         let addr = listener.local_addr().unwrap();
+                //     }
+                //     Err(e) => panic!("io error: {e}"),
+                // };
             }
             AppState::Join { addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -140,13 +188,10 @@ impl eframe::App for CryptegoApp {
                     ui.heading("Joining!");
                     ui.text_edit_singleline(addr);
                     if ui.button("Join").clicked() {
-                        let stream = std::net::TcpStream::connect(&*addr).unwrap();
-                        stream.set_nonblocking(true).unwrap();
-                        let transport = TcpTransport::new(stream).unwrap();
-                        return Some(AppState::Connected {
-                            protocol: Protocol::new(transport),
-                            starting_player: false,
-                        });
+                        self.network_thread_handler
+                            .push_command(Command::Connect(addr.to_owned()))
+                            .unwrap();
+                        return Some(AppState::Connecting);
                     }
                     if ui.button("Back").clicked() {
                         return Some(AppState::Initial);
@@ -159,41 +204,26 @@ impl eframe::App for CryptegoApp {
                     self.state = state;
                 }
             }
-            AppState::Connected {
-                protocol,
-                starting_player,
-            } => {
-                let response = egui::CentralPanel::default().show_inside(ui, |ui| {
+            AppState::Connecting => {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.heading("Connecting...");
+                    });
+                });
+            }
+            AppState::Connected => {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     // TODO: do not unwrap
                     ui.heading("Connected!");
 
                     if ui.button("Setup").clicked() {
-                        let setup_output = protocol
-                            .setup(*starting_player, &DEFAULT_PIECE_SETUP)
-                            .unwrap();
-
-                        return Some(move |protocol| AppState::Play {
-                            game_engine: Box::new(GameEngine::new(protocol, setup_output)),
-                        });
+                        // TODO: send command to run setup.
                     }
 
                     if ui.button("Quit").clicked() {
                         ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-
-                    None
                 });
-
-                if let Some(f) = response.inner {
-                    let mut state = AppState::Initial;
-                    swap(&mut state, &mut self.state);
-
-                    let AppState::Connected { protocol, .. } = state else {
-                        unreachable!()
-                    };
-
-                    self.state = f(protocol);
-                }
             }
             AppState::Play { game_engine, .. } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -212,45 +242,40 @@ impl eframe::App for CryptegoApp {
     }
 
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let AppState::Play { game_engine } = &mut self.state {
-            match game_engine.poll_peer_move() {
-                Err(PollPeerMoveError::IllegalPeerMove(err)) => {
-                    eprintln!("Peer made illegal move: {}", err);
+        if let Some(event) = self.network_thread_handler.next_event() {
+            match &mut self.state {
+                AppState::Initial => todo!(),
+                AppState::Host => todo!(),
+                AppState::HostListening { listen_addr } => {
+                    if let Event::Listening(addr) = event {
+                        *listen_addr = Some(format!("{}", addr));
+                    }
                 }
-                Ok(())
-                | Err(PollPeerMoveError::PeerNotInTurn)
-                | Err(PollPeerMoveError::NoPeerMove) => {
-                    // do nothing
+                AppState::Join { .. } => todo!(),
+                AppState::Connecting => {
+                    let Event::ConnectedToPeer(addr) = event else {
+                        panic!("expected to connect to peer");
+                    };
+
+                    eprintln!("connected to peer {addr}");
+
+                    self.state = AppState::Connected;
                 }
+                AppState::Connected => {
+                    let Event::ReadyToPlay(_setup_output) = event else {
+                        panic!("expected to be ready to play");
+                    };
+
+                    // self.state = AppState::Play {
+                    //     game_engine: Box::new(GameEngine::new(setup_output)),
+                    // }
+                }
+                AppState::Play { .. } => todo!(),
+                #[cfg(feature = "debug_client")]
+                AppState::Debug { .. } => todo!(),
             }
         }
     }
-}
-
-enum AppState {
-    Initial,
-    // Hosting
-    Host {},
-    HostListening {
-        listener: TcpListener,
-    },
-    // Joining
-    Join {
-        addr: String,
-    },
-    // Connected, ready for setup.
-    Connected {
-        protocol: Protocol<PedersenCommitment, TcpTransport>,
-        starting_player: bool,
-    },
-    // Setup completed, ready for play.
-    Play {
-        game_engine: Box<GameEngine<PedersenCommitment, TcpTransport>>,
-    },
-    #[cfg(feature = "debug_client")]
-    Debug {
-        game_engine: GameEngine<debug_client::FakeCommit, debug_client::FakeTransport>,
-    },
 }
 
 #[rustfmt::skip]
@@ -265,6 +290,7 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
 mod debug_client {
     use std::{collections::HashMap, ops::Add};
 
+    use async_trait::async_trait;
     use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use cryptego_core::{
         game::GameEngine,
@@ -402,12 +428,13 @@ mod debug_client {
 
     pub struct FakeTransport {}
 
+    #[async_trait]
     impl<CS: CommitmentScheme> Transport<CS> for FakeTransport {
-        fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
+        async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
             todo!()
         }
 
-        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
+        async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             todo!()
         }
     }

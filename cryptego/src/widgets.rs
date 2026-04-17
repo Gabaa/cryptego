@@ -6,6 +6,7 @@ use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
+use tokio::runtime::Builder;
 
 pub struct Board<'a, CS: CommitmentScheme, T: Transport<CS>> {
     id: Id,
@@ -67,7 +68,11 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            if let Err(err) = self.game_engine.move_piece(origin, destination) {
+            let rt = Builder::new_current_thread().enable_all().build().unwrap();
+
+            if let Err(err) =
+                rt.block_on(async { self.game_engine.move_piece(origin, destination).await })
+            {
                 toasts.add(Toast {
                     text: err.to_string().into(),
                     kind: ToastKind::Error,

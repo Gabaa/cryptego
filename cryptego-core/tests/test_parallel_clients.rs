@@ -1,14 +1,14 @@
 mod common;
 
 use std::{
-    thread::{sleep, JoinHandle},
+    thread::sleep,
     time::{Duration, Instant},
 };
 
 use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
     game::{GameEngine, MoveError, PollPeerMoveError},
-    model::{EnemyPiece, FriendlyPiece, Piece, Position},
+    model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
     protocol::{
         setup::{SetupError, SetupOutput},
         Protocol,
@@ -17,17 +17,24 @@ use cryptego_core::{
 
 use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
 
-#[test]
-fn setup_works() {
+async fn make_setup_task(
+    transport: LocalProtocolConnection,
+    is_starting_player: bool,
+    ranks: &[Rank; 40],
+) -> Result<SetupOutput<PedersenCommitment>, SetupError> {
+    let mut p = Protocol::new(transport);
+    p.setup(is_starting_player, ranks).await
+}
+
+#[tokio::test]
+async fn setup_works() {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1 =
-        std::thread::spawn(move || Protocol::new(conn1).setup(true, &DEFAULT_PIECE_SETUP));
-    let handle2 =
-        std::thread::spawn(move || Protocol::new(conn2).setup(false, &DEFAULT_PIECE_SETUP));
+    let handle1 = tokio::spawn(make_setup_task(conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 = tokio::spawn(make_setup_task(conn2, false, &DEFAULT_PIECE_SETUP));
 
-    let res1 = handle1.join();
-    let res2 = handle2.join();
+    let res1 = handle1.await;
+    let res2 = handle2.await;
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
 
@@ -111,87 +118,79 @@ fn check_pieces_match_across_clients(
     }
 }
 
-#[test]
-fn two_starting_players_fail() {
+#[tokio::test]
+async fn two_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        Protocol::<PedersenCommitment, _>::new(conn1).setup(true, &DEFAULT_PIECE_SETUP)
-    });
-    let handle2 = std::thread::spawn(move || {
-        Protocol::<PedersenCommitment, _>::new(conn2).setup(true, &DEFAULT_PIECE_SETUP)
-    });
+    let handle1 = tokio::spawn(make_setup_task(conn1, true, &DEFAULT_PIECE_SETUP));
+    let handle2 = tokio::spawn(make_setup_task(conn2, true, &DEFAULT_PIECE_SETUP));
 
-    let res1 = handle1.join();
-    let res2 = handle2.join();
+    let res1 = handle1.await;
+    let res2 = handle2.await;
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
     assert!(matches!(res1, Ok(Err(SetupError::RecvError(_)))));
     assert!(matches!(res2, Ok(Err(SetupError::RecvError(_)))));
 }
 
-#[test]
-fn two_non_starting_players_fail() {
+#[tokio::test]
+async fn two_non_starting_players_fail() {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1 = std::thread::spawn(move || {
-        Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP)
-    });
-    let handle2 = std::thread::spawn(move || {
-        Protocol::<PedersenCommitment, _>::new(conn2).setup(false, &DEFAULT_PIECE_SETUP)
-    });
+    let handle1 = tokio::spawn(make_setup_task(conn1, false, &DEFAULT_PIECE_SETUP));
+    let handle2 = tokio::spawn(make_setup_task(conn2, false, &DEFAULT_PIECE_SETUP));
 
-    let res1 = handle1.join();
-    let res2 = handle2.join();
+    let res1 = handle1.await;
+    let res2 = handle2.await;
     eprintln!("Thread 1 result: {:?}", res1);
     eprintln!("Thread 2 result: {:?}", res2);
     assert!(matches!(res1, Ok(Err(SetupError::WrongMessageReceived(_)))));
     assert!(matches!(res2, Ok(Err(SetupError::WrongMessageReceived(_)))));
 }
 
-#[test]
-fn game_works() {
+#[tokio::test]
+async fn game_works() {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle1: JoinHandle<Result<(), TestError>> = std::thread::spawn(move || {
+    let handle1: tokio::task::JoinHandle<Result<(), TestError>> = tokio::spawn(async {
         let mut protocol: Protocol<PedersenCommitment, LocalProtocolConnection> =
             Protocol::new(conn1);
-        let setup_output = protocol.setup(true, &DEFAULT_PIECE_SETUP)?;
+        let setup_output = protocol.setup(true, &DEFAULT_PIECE_SETUP).await?;
         let mut game = GameEngine::new(protocol, setup_output);
 
         eprintln!("1: Moving a captain one space.");
-        game.move_piece(Position(0, 3), Position(0, 4))?;
+        game.move_piece(Position(0, 3), Position(0, 4)).await?;
 
         eprintln!("1: Waiting for first peer move.");
-        wait_for_peer_move(&mut game)?;
+        game.wait_for_peer_move().await?;
 
         eprintln!("1: Moving a scout several spaces.");
-        game.move_piece(Position(1, 3), Position(1, 5))?;
+        game.move_piece(Position(1, 3), Position(1, 5)).await?;
 
         eprintln!("2: Waiting for second peer move.");
-        wait_for_peer_move(&mut game)?;
+        game.wait_for_peer_move().await?;
 
         assert!(game.piece_at(Position(8, 3)).is_none());
 
         Ok(())
     });
-    let handle2: JoinHandle<Result<(), TestError>> = std::thread::spawn(move || {
+    let handle2: tokio::task::JoinHandle<Result<(), TestError>> = tokio::spawn(async {
         let mut protocol: Protocol<PedersenCommitment, LocalProtocolConnection> =
             Protocol::new(conn2);
-        let setup_output = protocol.setup(false, &DEFAULT_PIECE_SETUP)?;
+        let setup_output = protocol.setup(false, &DEFAULT_PIECE_SETUP).await?;
         let mut game = GameEngine::new(protocol, setup_output);
 
         eprintln!("2: Waiting for first peer move.");
-        wait_for_peer_move(&mut game)?;
+        game.wait_for_peer_move().await?;
 
         eprintln!("2: Moving a captain.");
-        game.move_piece(Position(0, 6), Position(0, 5))?;
+        game.move_piece(Position(0, 6), Position(0, 5)).await?;
 
         eprintln!("2: Waiting for second peer move.");
-        wait_for_peer_move(&mut game)?;
+        game.wait_for_peer_move().await?;
 
         eprintln!("2: Moving a scout several spaces and battling.");
-        game.move_piece(Position(8, 6), Position(8, 3))?;
+        game.move_piece(Position(8, 6), Position(8, 3)).await?;
 
         assert!(game.piece_at(Position(8, 3)).is_none());
 
@@ -201,8 +200,8 @@ fn game_works() {
     let start = Instant::now();
     loop {
         if handle1.is_finished() && handle2.is_finished() {
-            let res1 = handle1.join();
-            let res2 = handle2.join();
+            let res1 = handle1.await;
+            let res2 = handle2.await;
             eprintln!("Thread 1 result: {:?}", res1);
             eprintln!("Thread 2 result: {:?}", res2);
             break;
@@ -213,21 +212,6 @@ fn game_works() {
         }
 
         sleep(Duration::from_secs(1));
-    }
-}
-
-fn wait_for_peer_move(
-    game_engine: &mut GameEngine<PedersenCommitment, LocalProtocolConnection>,
-) -> Result<(), PollPeerMoveError> {
-    loop {
-        sleep(Duration::from_secs(1));
-
-        let result = game_engine.poll_peer_move();
-        if let Err(PollPeerMoveError::NoPeerMove) = result {
-            continue;
-        }
-
-        return result;
     }
 }
 

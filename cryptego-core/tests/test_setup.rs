@@ -1,6 +1,6 @@
 mod common;
 
-use std::{error::Error, iter::repeat_with, thread::JoinHandle};
+use std::{error::Error, iter::repeat_with};
 
 use cryptego_commit::{
     pedersen::{Commitment, ParameterSet, PedersenCommitment, Randomness, Value},
@@ -18,23 +18,25 @@ use rand::{prelude::SliceRandom, thread_rng};
 
 use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
 
-#[test]
-fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<(), Box<dyn Error>>
-{
+#[tokio::test]
+async fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only(
+) -> Result<(), Box<dyn Error>> {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle: JoinHandle<Result<(), SetupError>> = std::thread::spawn(move || {
+    let handle: tokio::task::JoinHandle<Result<(), SetupError>> = tokio::spawn(async {
         let mut conn = conn2;
 
-        let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv()? else {
+        let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv().await? else {
             panic!("expected public parameters")
         };
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::Commitments(crs))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(crs))
+            .await?;
         let (cms, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::Commitments(cms))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(cms))
+            .await?;
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -50,9 +52,10 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
                 .collect::<(Vec<_>, Vec<_>)>();
             conn.send(Message::<PedersenCommitment>::Commitments(
                 faked_commitments,
-            ))?;
+            ))
+            .await?;
 
-            let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv()? else {
+            let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv().await? else {
                 panic!("expected choice");
             };
 
@@ -61,15 +64,18 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
                     // oh no. just do something.
                     conn.send(Message::<PedersenCommitment>::Permutation(
                         (0..40).collect::<Vec<_>>(),
-                    ))?;
-                    conn.send(Message::<PedersenCommitment>::Randomness(randomness))?;
+                    ))
+                    .await?;
+                    conn.send(Message::<PedersenCommitment>::Randomness(randomness))
+                        .await?;
                 }
                 RevealInnerValues => {
                     // this is what we prepared for!
                     conn.send(Message::<PedersenCommitment>::Openings(
                         faked_values,
                         randomness,
-                    ))?;
+                    ))
+                    .await?;
                 }
             }
         }
@@ -77,34 +83,38 @@ fn cannot_fake_proof_when_preparing_for_revealing_inner_values_only() -> Result<
         panic!("we really shouldn't get here without setup failing!")
     });
 
-    let result = Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::<PedersenCommitment, _>::new(conn1)
+        .setup(false, &DEFAULT_PIECE_SETUP)
+        .await;
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(
         result,
         Err(SetupError::InvalidPermutationAndBlinding)
     ));
 
-    assert!(matches!(handle.join(), Ok(Err(..))));
+    assert!(matches!(handle.await, Ok(Err(..))));
 
     Ok(())
 }
 
-#[test]
-fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
+#[tokio::test]
+async fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only() {
     let (conn1, conn2) = LocalProtocolConnection::new_pair();
 
-    let handle: JoinHandle<Result<(), SetupError>> = std::thread::spawn(move || {
+    let handle: tokio::task::JoinHandle<Result<(), SetupError>> = tokio::spawn(async {
         let mut conn = conn2;
 
-        let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv()? else {
+        let Message::<PedersenCommitment>::PublicParameters(pp) = conn.recv().await? else {
             panic!("expected public parameters")
         };
 
         // Send actual commitments
         let (crs, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::Commitments(crs.clone()))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(crs.clone()))
+            .await?;
         let (cms, _) = fake_commitments(&pp);
-        conn.send(Message::<PedersenCommitment>::Commitments(cms.clone()))?;
+        conn.send(Message::<PedersenCommitment>::Commitments(cms.clone()))
+            .await?;
 
         // Perform the proof iterations
         for _ in 0..20 {
@@ -120,9 +130,10 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
 
             conn.send(Message::<PedersenCommitment>::Commitments(
                 added_commitments,
-            ))?;
+            ))
+            .await?;
 
-            let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv()? else {
+            let Message::<PedersenCommitment>::VerifierChoice(choice) = conn.recv().await? else {
                 panic!("expected choice");
             };
 
@@ -131,10 +142,12 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                     // this is what we prepared for!
                     conn.send(Message::<PedersenCommitment>::Permutation(
                         (0..40).collect::<Vec<_>>(),
-                    ))?;
+                    ))
+                    .await?;
                     conn.send(Message::<PedersenCommitment>::Randomness(
                         blinding_randomness,
-                    ))?;
+                    ))
+                    .await?;
                 }
                 RevealInnerValues => {
                     // oh no. just do something.
@@ -145,7 +158,8 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
                     conn.send(Message::<PedersenCommitment>::Openings(
                         faked_values,
                         blinding_randomness,
-                    ))?;
+                    ))
+                    .await?;
                 }
             }
         }
@@ -153,11 +167,13 @@ fn cannot_fake_proof_when_preparing_for_revealing_permutation_and_blinding_only(
         panic!("we really shouldn't get here without setup failing!");
     });
 
-    let result = Protocol::<PedersenCommitment, _>::new(conn1).setup(false, &DEFAULT_PIECE_SETUP);
+    let result = Protocol::<PedersenCommitment, _>::new(conn1)
+        .setup(false, &DEFAULT_PIECE_SETUP)
+        .await;
     eprintln!("Result (with cheating enemy): {:?}", result);
     assert!(matches!(result, Err(SetupError::OpenFailed)));
 
-    assert!(matches!(handle.join(), Ok(Err(_))));
+    assert!(matches!(handle.await, Ok(Err(_))));
 }
 
 fn fake_commitments(pp: &ParameterSet) -> (Vec<Commitment>, Vec<Randomness>) {

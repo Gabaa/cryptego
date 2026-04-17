@@ -1,41 +1,69 @@
-use std::{io::Read, net::TcpStream, sync::Arc, time::Duration};
+use std::{marker::PhantomData, sync::Arc};
 
+use async_trait::async_trait;
 use cryptego_commit::CommitmentScheme;
 use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
+use futures::SinkExt;
+use tokio::net::{
+    TcpStream,
+    tcp::{OwnedReadHalf, OwnedWriteHalf},
+};
+use tokio_stream::StreamExt;
+use tokio_util::{
+    bytes::{Buf, BufMut, BytesMut},
+    codec::{FramedRead, FramedWrite, LengthDelimitedCodec},
+};
 
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;
 
 #[derive(Debug)]
-pub struct TcpTransport {
-    stream: TcpStream,
+pub struct TcpTransport<CS: CommitmentScheme> {
+    reader: FramedRead<OwnedReadHalf, LengthDelimitedCodec>,
+    writer: FramedWrite<OwnedWriteHalf, LengthDelimitedCodec>,
+    phantom: PhantomData<CS>,
 }
 
-impl TcpTransport {
+impl<CS: CommitmentScheme> TcpTransport<CS> {
     pub fn new(stream: TcpStream) -> Result<Self, std::io::Error> {
         stream.set_nodelay(true)?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        Ok(TcpTransport { stream })
+
+        let (reader, writer) = stream.into_split();
+        let reader = LengthDelimitedCodec::builder().new_read(reader);
+        let writer = LengthDelimitedCodec::builder().new_write(writer);
+
+        Ok(TcpTransport {
+            reader,
+            writer,
+            phantom: PhantomData,
+        })
     }
 }
 
-impl<CS: CommitmentScheme> Transport<CS> for TcpTransport {
-    fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
-        let bounded_stream = self.stream.try_clone()?.take(MAX_READ_LENGTH);
-        let message = ciborium::from_reader(bounded_stream);
-
-        if let Err(ciborium::de::Error::Io(err)) = &message
-            && err.kind() == std::io::ErrorKind::WouldBlock
-        {
-            return Err(TransportRecvError::NoMessage);
+#[async_trait]
+impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
+    async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
+        match self.reader.next().await {
+            Some(Ok(bytes)) => {
+                let message = ciborium::from_reader(bytes.reader());
+                message.map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
+            }
+            Some(Err(err)) => {
+                todo!("err: {err}");
+            }
+            None => Err(TransportRecvError::PeerDisconnected),
         }
-
-        message.map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
     }
 
-    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
-        ciborium::into_writer(&message, &mut self.stream)
-            .map_err(|err| TransportSendError::SerializeFailed(Box::new(err)))
+    async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+        let mut bytes = BytesMut::new();
+        ciborium::into_writer(&message, bytes.as_mut().writer())
+            .map_err(|err| TransportSendError::SerializeFailed(Box::new(err)))?;
+
+        self.writer
+            .send(bytes.freeze())
+            .await
+            .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
     }
 }
 

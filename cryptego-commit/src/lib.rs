@@ -4,9 +4,9 @@ use std::{fmt::Debug, hash::Hash, iter::zip, ops::Add};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-pub trait CommitmentScheme: Debug + Default {
-    type Randomness: Clone + Debug + Serialize + DeserializeOwned;
-    type Commitment: Clone + Debug + PartialEq + Serialize + DeserializeOwned;
+pub trait CommitmentScheme: Debug + Default + Send + Sync + 'static {
+    type Randomness: Clone + Debug + Serialize + DeserializeOwned + Send + Sync;
+    type Commitment: Clone + Debug + PartialEq + Serialize + DeserializeOwned + Send + Sync;
     type Value: Clone
         + Debug
         + PartialEq
@@ -18,8 +18,10 @@ pub trait CommitmentScheme: Debug + Default {
         + TryInto<bool>
         + Add<Output = Self::Value>
         + Serialize
-        + DeserializeOwned;
-    type PublicParameters: Clone + Debug + Serialize + DeserializeOwned;
+        + DeserializeOwned
+        + Send
+        + Sync;
+    type PublicParameters: Clone + Debug + Serialize + DeserializeOwned + Send + Sync;
 
     fn generate_public_parameters(security_parameter: usize) -> Self::PublicParameters;
     fn check_public_parameters(pp: &Self::PublicParameters) -> bool;

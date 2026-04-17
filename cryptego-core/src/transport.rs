@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use cryptego_commit::CommitmentScheme;
 use serde::{Deserialize, Serialize};
 
 use crate::{model::Position, protocol::poscv::VerifierChoice};
 
+#[async_trait]
 pub trait Transport<CS: CommitmentScheme> {
-    fn recv(&mut self) -> Result<Message<CS>, TransportRecvError>;
+    async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError>;
     // TODO: make this an impl Into<Message<CS>> if possible
-    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError>;
+    async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError>;
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -25,12 +27,12 @@ pub enum Message<CS: CommitmentScheme> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum TransportRecvError {
-    #[error("no message available")]
-    NoMessage,
     #[error("io error: {0}")]
     IoError(#[from] std::io::Error),
     #[error("deserialization error: {0}")]
     DeserializeFailed(#[source] Arc<dyn std::error::Error + Send + Sync>),
+    #[error("peer disconnected")]
+    PeerDisconnected,
 }
 
 #[derive(Debug, thiserror::Error)]

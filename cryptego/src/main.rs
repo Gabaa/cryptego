@@ -12,20 +12,25 @@ use cryptego_core::{
 use cryptego_transport::TcpTransport;
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
+use tracing::info;
 
 use crate::{
     networking::{Command, Event, NetworkThreadHandler},
     widgets::Board,
 };
 
-fn main() -> Result<(), eframe::Error> {
+fn main() -> anyhow::Result<()> {
+    let subscriber = tracing_subscriber::FmtSubscriber::new();
+    tracing::subscriber::set_global_default(subscriber)?;
+
     // TODO: add stats behind an Arc<RwLock<Stats>>.
 
     let native_options = eframe::NativeOptions {
         run_and_return: false,
         ..Default::default()
     };
-    eframe::run_native(
+
+    Ok(eframe::run_native(
         "Cryptego",
         native_options,
         Box::new(|cc| {
@@ -34,7 +39,7 @@ fn main() -> Result<(), eframe::Error> {
 
             Ok(Box::new(app))
         }),
-    )
+    )?)
 }
 
 struct CryptegoApp {
@@ -257,7 +262,7 @@ impl eframe::App for CryptegoApp {
                         panic!("expected to connect to peer");
                     };
 
-                    eprintln!("connected to peer {addr}");
+                    info!("connected to peer {addr}");
 
                     self.state = AppState::Connected;
                 }

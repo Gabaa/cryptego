@@ -11,11 +11,14 @@ cryptego-core = { workspace = true }
 cryptego-commit = { workspace = true }
 cryptego-transport = { workspace = true }
 
+anyhow = { workspace = true }
 serde = { workspace = true }
 eframe = { workspace = true }
 egui-toast = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 async-trait = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }

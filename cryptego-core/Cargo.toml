@@ -4,17 +4,16 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-async-trait = "0.1.89"
 cryptego-commit = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
-tokio = { version = "1.51.0", features = ["macros", "rt", "sync"] }
-tokio-macros = "2.7.0"
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
+tokio-macros = { workspace = true }
 
 [dev-dependencies]
-mockall = { workspace = true }
 ciborium = { workspace = true }
 
 [lints.clippy]

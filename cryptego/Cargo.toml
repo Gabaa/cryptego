@@ -13,9 +13,9 @@ cryptego-transport = { workspace = true }
 
 serde = { workspace = true }
 eframe = { workspace = true }
-egui-toast = "0.20.0"
-tokio = { version = "1.51.1", features = ["full"] }
-async-trait = "0.1.89"
+egui-toast = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+async-trait = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }

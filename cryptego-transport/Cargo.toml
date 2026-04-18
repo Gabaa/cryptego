@@ -11,8 +11,8 @@ anyhow = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 ciborium = { workspace = true }
-async-trait = "0.1.89"
-tokio = { version = "1.51.1", features = ["net"] }
-tokio-util = { version = "0.7.18", features = ["codec"] }
-tokio-stream = "0.1"
-futures = "0.3.32"
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tokio-util = { workspace = true, features = ["codec"] }
+tokio-stream = { workspace = true }
+futures = { workspace = true }

@@ -10,9 +10,10 @@ use tokio::net::{
 };
 use tokio_stream::StreamExt;
 use tokio_util::{
-    bytes::{Buf, BufMut, BytesMut},
+    bytes::{Buf, BufMut, Bytes},
     codec::{FramedRead, FramedWrite, LengthDelimitedCodec},
 };
+use tracing::error;
 
 /// Maximum bytes read per message.
 pub const MAX_READ_LENGTH: u64 = 8192;
@@ -56,12 +57,14 @@ impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
     }
 
     async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
-        let mut bytes = BytesMut::new();
-        ciborium::into_writer(&message, bytes.as_mut().writer())
-            .map_err(|err| TransportSendError::SerializeFailed(Box::new(err)))?;
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&message, (&mut bytes).writer()).map_err(|err| {
+            error!("Failed ({err}) to serialize message: {message:?}");
+            TransportSendError::SerializeFailed(Box::new(err))
+        })?;
 
         self.writer
-            .send(bytes.freeze())
+            .send(Bytes::from(bytes))
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
     }
@@ -83,7 +86,6 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
 
     use anyhow::Result;
-
     #[test]
     fn ciborium_on_tcp_stream() -> Result<()> {
         let listener = TcpListener::bind("127.0.0.1:0")?;

@@ -18,7 +18,7 @@ use tokio::{
         error::{SendError, TryRecvError},
     },
 };
-use tracing::info;
+use tracing::{error, info};
 
 use crate::DEFAULT_PIECE_SETUP;
 
@@ -47,7 +47,7 @@ impl NetworkThreadHandler {
         match self.rx_event.try_recv() {
             Ok(event) => Some(event),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Event::PeerDisconnected),
+            Err(TryRecvError::Disconnected) => panic!("networking thread disconnected, abort!"),
         }
     }
 }
@@ -56,6 +56,7 @@ impl NetworkThreadHandler {
 pub enum Command {
     StartListening,
     Connect(String),
+    Setup,
 }
 
 #[derive(Debug)]
@@ -98,7 +99,7 @@ async fn networking_thread(
                     Err(err) => todo!("error: {err}"),
                 }
             }
-            _ => todo!("expected StartListening or Connect"),
+            ev => todo!("expected StartListening or Connect, got {ev:?}"),
         };
 
         // Notify main thread that we have connected to a peer.
@@ -107,7 +108,14 @@ async fn networking_thread(
         let transport = TcpTransport::<PedersenCommitment>::new(stream)?;
         let mut protocol = Protocol::new(transport);
 
-        // TODO: wait for command to run setup. (including piece setup?)
+        // Wait for command to run setup.
+        // TODO: Pass piece setup in command.
+        match rx_cmd.recv().await {
+            Some(Command::Setup) => {
+                info!("Running setup.")
+            }
+            _ => todo!("expected Setup"),
+        }
 
         let setup_output = match protocol
             .setup(is_starting_player, &DEFAULT_PIECE_SETUP)
@@ -115,10 +123,15 @@ async fn networking_thread(
         {
             Ok(setup_output) => setup_output,
             Err(SetupError::RecvError(TransportRecvError::PeerDisconnected)) => {
-                tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
+                info!("Peer disconnected. Restarting networking thread.");
+                tx_event.send(Event::PeerDisconnected).await?;
                 continue;
             }
-            Err(err) => todo!("error: {err}"),
+            Err(err) => {
+                error!("Setup failed. {err}");
+                tx_event.send(Event::PeerDisconnected).await?;
+                continue;
+            }
         };
 
         tx_event
@@ -127,7 +140,6 @@ async fn networking_thread(
 
         select! {
             cmd = rx_cmd.recv() => {
-                // TODO
                 todo!("{cmd:?}")
             }
 

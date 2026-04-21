@@ -15,4 +15,5 @@ async-trait = { workspace = true }
 tokio = { workspace = true, features = ["net"] }
 tokio-util = { workspace = true, features = ["codec"] }
 tokio-stream = { workspace = true }
+tracing = { workspace = true }
 futures = { workspace = true }

@@ -12,7 +12,7 @@ use cryptego_core::{
 use cryptego_transport::TcpTransport;
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
-use tracing::info;
+use tracing::{debug, info};
 
 use crate::{
     networking::{Command, Event, NetworkThreadHandler},
@@ -222,7 +222,9 @@ impl eframe::App for CryptegoApp {
                     ui.heading("Connected!");
 
                     if ui.button("Setup").clicked() {
-                        // TODO: send command to run setup.
+                        self.network_thread_handler
+                            .push_command(Command::Setup)
+                            .unwrap();
                     }
 
                     if ui.button("Quit").clicked() {
@@ -248,14 +250,21 @@ impl eframe::App for CryptegoApp {
 
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if let Some(event) = self.network_thread_handler.next_event() {
+            debug!("Event: {event:?}");
+
             match &mut self.state {
                 AppState::Initial => todo!(),
                 AppState::Host => todo!(),
-                AppState::HostListening { listen_addr } => {
-                    if let Event::Listening(addr) = event {
+                AppState::HostListening { listen_addr } => match event {
+                    Event::Listening(addr) => {
                         *listen_addr = Some(format!("{}", addr));
                     }
-                }
+                    Event::ConnectedToPeer(remote_addr) => {
+                        info!("Peer {} connected.", remote_addr);
+                        self.state = AppState::Connected;
+                    }
+                    _ => (),
+                },
                 AppState::Join { .. } => todo!(),
                 AppState::Connecting => {
                     let Event::ConnectedToPeer(addr) = event else {
@@ -267,13 +276,18 @@ impl eframe::App for CryptegoApp {
                     self.state = AppState::Connected;
                 }
                 AppState::Connected => {
-                    let Event::ReadyToPlay(_setup_output) = event else {
-                        panic!("expected to be ready to play");
-                    };
-
-                    // self.state = AppState::Play {
-                    //     game_engine: Box::new(GameEngine::new(setup_output)),
-                    // }
+                    match event {
+                        Event::PeerDisconnected => {
+                            self.state = AppState::Initial;
+                        }
+                        Event::ReadyToPlay(_setup_output) => {
+                            // self.state = AppState::Play {
+                            //     game_engine: Box::new(GameEngine::new(setup_output)),
+                            // }
+                            todo!("Setup is done!");
+                        }
+                        _ => panic!("expected to be ready to play, was {event:?}"),
+                    }
                 }
                 AppState::Play { .. } => todo!(),
                 #[cfg(feature = "debug_client")]

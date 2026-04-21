@@ -1,6 +1,7 @@
 use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use std::{collections::HashMap, iter::zip};
 use strum::IntoEnumIterator;
+use tracing::{debug, info};
 
 use crate::{
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
@@ -53,6 +54,8 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         &mut self,
         ranks: &[Rank; 40],
     ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
+        info!("Sending setup and proving correctness...");
+
         // Get public parameters
         let Message::PublicParameters(pp) = self.transport.recv().await? else {
             return Err(SetupError::WrongMessageReceived(
@@ -126,11 +129,14 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     async fn receive_and_verify_setup(
         &mut self,
     ) -> Result<(CS::PublicParameters, Vec<Piece<CS>>), SetupError> {
+        info!("Receiving peer setup and verifying correctness...");
+
         // Generate and send public parameters
         let pp = CS::generate_public_parameters(256);
         self.transport
             .send(Message::PublicParameters(pp.clone()))
             .await?;
+        debug!("Sent public parameters.");
 
         // Receive commitments
         let Message::Commitments(rank_commitments) = self.transport.recv().await? else {
@@ -143,6 +149,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
                 "expected move commitments",
             ));
         };
+        debug!("Received rank and move commitments.");
 
         // Verify correct rank commitments
         let mut rank_counts = HashMap::new();
@@ -152,6 +159,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         });
         let verify_info = VerifyInfo::new(&pp, rank_commitments.iter().collect(), rank_counts);
         self.verify_shuffled_commitment_values(verify_info).await?;
+        debug!("Verified rank commitments.");
 
         // Verify correct move commitments
         let mut move_counts = HashMap::new();
@@ -161,6 +169,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         });
         let verify_info = VerifyInfo::new(&pp, move_commitments.iter().collect(), move_counts);
         self.verify_shuffled_commitment_values(verify_info).await?;
+        debug!("Verified move commitments.");
 
         // Verify move matches rank
         let move_rank_commitments: Vec<CS::Commitment> = zip(&move_commitments, &rank_commitments)
@@ -177,6 +186,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             move_rank_counts,
         );
         self.verify_shuffled_commitment_values(verify_info).await?;
+        debug!("Verified that rank commitments match move commitments.");
 
         // Return verified pieces
         Ok((

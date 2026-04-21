@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use cryptego_commit::CommitmentScheme;
 use serde::{Deserialize, Serialize};
@@ -29,8 +27,10 @@ pub enum Message<CS: CommitmentScheme> {
 pub enum TransportRecvError {
     #[error("io error: {0}")]
     IoError(#[from] std::io::Error),
+    #[error("receive failed: {0}")]
+    ReceiveFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("deserialization error: {0}")]
-    DeserializeFailed(#[source] Arc<dyn std::error::Error + Send + Sync>),
+    DeserializeFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("peer disconnected")]
     PeerDisconnected,
 }

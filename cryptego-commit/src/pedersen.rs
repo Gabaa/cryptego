@@ -9,6 +9,7 @@ use std::ops::{Add, Sub};
 
 use crate::{AdditiveCommitmentScheme, CommitmentScheme};
 
+use p256::elliptic_curve::bigint::Encoding;
 use p256::{
     AffinePoint, NistP256, ProjectivePoint, Scalar,
     elliptic_curve::{Curve, Field, Group, bigint::U256, group::prime::PrimeCurveAffine},
@@ -99,8 +100,8 @@ impl TryFrom<Value> for u32 {
         let value: U256 = value.0.into();
 
         if value <= U256::from_u32(u32::MAX) {
-            value.to_words();
-            todo!()
+            let bytes = value.to_le_bytes();
+            Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
         } else {
             Err("scalar value greater than u32::MAX")
         }

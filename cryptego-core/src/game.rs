@@ -8,7 +8,7 @@ use strum::Display;
 use crate::{
     model::{BattleOutcome, Piece, Position},
     protocol::{
-        play::{PlayError, PlayOutput},
+        play::{MoveOutput, PlayError, PlayOutput},
         setup::SetupOutput,
         Protocol,
     },
@@ -20,6 +20,7 @@ use crate::{
 /// - Sends and receives messages (delegating to the protocol).
 /// - Maintains state (in context objects).
 /// - Checks move validity.
+#[derive(Debug)]
 pub struct GameEngine<CS: CommitmentScheme, T: Transport<CS>> {
     protocol: Protocol<CS, T>,
     commit_ctx: CommitmentContext<CS>,
@@ -97,7 +98,9 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         }?;
         let destination_piece = match self.game_ctx.pieces.get(&destination) {
             Some(Piece::Enemy(enemy_piece)) => Ok(Some(enemy_piece)),
-            Some(Piece::Friendly(_)) => Err(MoveLegalityError::CannotMoveIntoOwnPiece),
+            Some(Piece::Friendly(_)) => {
+                Err(MoveLegalityError::CannotMoveIntoOwnPiece(Player::Local))
+            }
             None => Ok(None),
         }?;
         let play_output = self
@@ -137,12 +140,70 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
             return Err(PollPeerMoveError::PeerNotInTurn);
         }
 
-        match self.protocol.receive_move().await {
-            Ok(move_output) => {
-                self.apply_peer_move(move_output.origin, move_output.destination)?;
+        let MoveOutput {
+            origin,
+            destination,
+        } = self.protocol.receive_move().await?;
+
+        let enemy_piece = match self.game_ctx.pieces.get(&origin) {
+            Some(Piece::Enemy(piece)) => Ok(piece),
+            Some(Piece::Friendly(_)) => Err(PollPeerMoveError::IllegalPeerMove(
+                MoveLegalityError::CannotMoveEnemyPiece(Player::Peer),
+            )),
+            None => Err(PollPeerMoveError::IllegalPeerMove(
+                MoveLegalityError::NoPieceAtOrigin,
+            )),
+        }?;
+
+        let is_piece_movable = self
+            .protocol
+            .recv_move_opening(&self.commit_ctx.pp_peer, enemy_piece)
+            .await?;
+        if !is_piece_movable {
+            return Err(PollPeerMoveError::IllegalPeerMove(
+                MoveLegalityError::CannotMoveUnmovablePiece,
+            ));
+        }
+
+        match self.game_ctx.pieces.get(&destination) {
+            Some(destination_piece) => match destination_piece {
+                Piece::Friendly(friendly_piece) => {
+                    let friendly_rank = friendly_piece.rank;
+                    let enemy_rank = self
+                        .protocol
+                        .recv_rank_opening(&self.commit_ctx.pp_peer, enemy_piece)
+                        .await?;
+                    self.protocol.open_rank(friendly_piece).await?;
+
+                    match enemy_rank.wins_battle_against(friendly_rank) {
+                        Some(BattleOutcome::Win) => {
+                            // Remove friendly piece.
+                            let piece = self.game_ctx.pieces.remove(&origin).unwrap();
+                            self.game_ctx.pieces.insert(destination, piece);
+                            Ok(())
+                        }
+                        Some(BattleOutcome::Draw) => {
+                            // Remove both pieces.
+                            self.game_ctx.pieces.remove(&origin);
+                            self.game_ctx.pieces.remove(&destination);
+                            Ok(())
+                        }
+                        Some(BattleOutcome::Lose) => {
+                            // Remove enemy piece.
+                            self.game_ctx.pieces.remove(&origin);
+                            Ok(())
+                        }
+                        None => todo!("cannot attack"),
+                    }
+                }
+                Piece::Enemy(_) => Err(PollPeerMoveError::IllegalPeerMove(
+                    MoveLegalityError::CannotMoveIntoOwnPiece(Player::Peer),
+                )),
+            },
+            None => {
+                self.apply_peer_move(origin, destination)?;
                 Ok(())
             }
-            Err(err) => todo!("{:?}", err),
         }
     }
 
@@ -171,6 +232,7 @@ pub enum Player {
 
 /// Context for handling commitments.
 #[derive(Debug)]
+#[expect(dead_code)]
 pub struct CommitmentContext<CS: CommitmentScheme> {
     pp_own: CS::PublicParameters,
     pp_peer: CS::PublicParameters,
@@ -191,8 +253,10 @@ pub enum MoveLegalityError {
     CannotMoveEnemyPiece(Player),
     #[error("no piece at origin")]
     NoPieceAtOrigin,
-    #[error("cannot move into own piece")]
-    CannotMoveIntoOwnPiece,
+    #[error("cannot move into own piece: player {0}")]
+    CannotMoveIntoOwnPiece(Player),
+    #[error("piece not allowed to move")]
+    CannotMoveUnmovablePiece,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -209,17 +273,21 @@ pub enum PollPeerMoveError {
     PeerNotInTurn,
     #[error("illegal peer move")]
     IllegalPeerMove(#[from] MoveLegalityError),
+    #[error("play error: {0}")]
+    Play(#[from] PlayError),
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::VecDeque, sync::Arc};
+    use std::{collections::VecDeque, sync::Arc, time::Duration};
 
-    use tokio::sync::Mutex;
+    use tokio::{sync::Mutex, time::timeout};
 
     use crate::{
         model::{EnemyPiece, FriendlyPiece, Rank},
-        testutils::{enemy_piece, friendly_piece, make_setup_output, TestTransport},
+        testutils::{
+            enemy_piece, friendly_piece, make_setup_output, TestCommitmentValue, TestTransport,
+        },
         transport::Message,
     };
 
@@ -416,24 +484,29 @@ mod tests {
 
         assert_eq!(game_state.game_ctx.player_in_turn, Player::Peer);
 
-        message_queue
-            .lock()
-            .await
-            .push_back(Message::Move(Position(9, 0), Position(8, 0)));
+        timeout(Duration::from_secs(5), async {
+            {
+                let mut queue = message_queue.lock().await;
+                queue.push_back(Message::Move(Position(9, 0), Position(8, 0)));
+                queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
+            }
 
-        let peer_move_result = game_state.wait_for_peer_move().await;
-        assert!(
-            matches!(peer_move_result, Ok(())),
-            "expected successful peer move but got: {:?}",
-            peer_move_result
-        );
+            let peer_move_result = game_state.wait_for_peer_move().await;
+            assert!(
+                matches!(peer_move_result, Ok(())),
+                "expected successful peer move but got: {:?}",
+                peer_move_result
+            );
 
-        assert!(game_state.piece_at(Position(9, 0)).is_none());
-        assert!(matches!(
-            game_state.piece_at(Position(8, 0)),
-            Some(Piece::Enemy(EnemyPiece { .. }))
-        ));
-        assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
+            assert!(game_state.piece_at(Position(9, 0)).is_none());
+            assert!(matches!(
+                game_state.piece_at(Position(8, 0)),
+                Some(Piece::Enemy(EnemyPiece { .. }))
+            ));
+            assert_eq!(game_state.game_ctx.player_in_turn, Player::Local);
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

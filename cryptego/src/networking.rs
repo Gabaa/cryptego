@@ -18,6 +18,7 @@ use tokio::{
         error::{SendError, TryRecvError},
     },
 };
+use tracing::info;
 
 use crate::DEFAULT_PIECE_SETUP;
 
@@ -65,17 +66,22 @@ pub enum Event {
     ReadyToPlay(Box<SetupOutput<PedersenCommitment>>),
 }
 
-async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
+async fn networking_thread(
+    mut rx_cmd: mpsc::Receiver<Command>,
+    tx_event: mpsc::Sender<Event>,
+) -> anyhow::Result<()> {
     loop {
+        info!("Waiting for command.");
+
         // Wait for command to start listening or connect to peer.
         let (stream, remote_addr, is_starting_player) = match rx_cmd.recv().await {
             Some(Command::StartListening) => {
                 // Start listening for connections.
-                let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let listener = TcpListener::bind("127.0.0.1:0").await?;
 
                 // Notify main thread that we have started listening.
-                let addr = listener.local_addr().unwrap();
-                tx_event.send(Event::Listening(addr)).await.unwrap();
+                let addr = listener.local_addr()?;
+                tx_event.send(Event::Listening(addr)).await?;
 
                 match listener.accept().await {
                     Ok((stream, remote_addr)) => (stream, remote_addr, true),
@@ -86,7 +92,7 @@ async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::
                 // Connect to remote address.
                 match TcpStream::connect(remote_addr).await {
                     Ok(stream) => {
-                        let remote_addr = stream.peer_addr().unwrap();
+                        let remote_addr = stream.peer_addr()?;
                         (stream, remote_addr, false)
                     }
                     Err(err) => todo!("error: {err}"),
@@ -96,12 +102,9 @@ async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::
         };
 
         // Notify main thread that we have connected to a peer.
-        tx_event
-            .send(Event::ConnectedToPeer(remote_addr))
-            .await
-            .unwrap();
+        tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
 
-        let transport = TcpTransport::<PedersenCommitment>::new(stream).unwrap();
+        let transport = TcpTransport::<PedersenCommitment>::new(stream)?;
         let mut protocol = Protocol::new(transport);
 
         // TODO: wait for command to run setup. (including piece setup?)
@@ -112,10 +115,7 @@ async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::
         {
             Ok(setup_output) => setup_output,
             Err(SetupError::RecvError(TransportRecvError::PeerDisconnected)) => {
-                tx_event
-                    .send(Event::ConnectedToPeer(remote_addr))
-                    .await
-                    .unwrap();
+                tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
                 continue;
             }
             Err(err) => todo!("error: {err}"),
@@ -123,8 +123,7 @@ async fn networking_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::
 
         tx_event
             .send(Event::ReadyToPlay(Box::new(setup_output)))
-            .await
-            .unwrap();
+            .await?;
 
         select! {
             cmd = rx_cmd.recv() => {

@@ -63,16 +63,16 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(())
     }
 
-    async fn _recv_move_opening(
+    pub async fn recv_move_opening(
         &mut self,
-        pp: &CS::PublicParameters,
+        pp_peer: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<bool, PlayError> {
         let Message::Opening(v, r) = self.transport.recv().await? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
 
-        if !CS::open(pp, &v, &r, &piece.move_com) {
+        if !CS::open(pp_peer, &v, &r, &piece.move_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
 
@@ -80,7 +80,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             .map_err(|_| PlayError::InvalidMoveCommitmentValue)
     }
 
-    async fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
+    pub async fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
         self.transport
             .send(Message::Opening(
                 piece.rank_com.value().clone(),
@@ -90,7 +90,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(())
     }
 
-    async fn recv_rank_opening(
+    pub async fn recv_rank_opening(
         &mut self,
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,

@@ -1,4 +1,4 @@
-use std::{marker::PhantomData, sync::Arc};
+use std::marker::PhantomData;
 
 use async_trait::async_trait;
 use cryptego_commit::CommitmentScheme;
@@ -46,7 +46,7 @@ impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
         match self.reader.next().await {
             Some(Ok(bytes)) => {
                 let message = ciborium::from_reader(bytes.reader());
-                message.map_err(|err| TransportRecvError::DeserializeFailed(Arc::new(err)))
+                message.map_err(|err| TransportRecvError::DeserializeFailed(Box::new(err)))
             }
             Some(Err(err)) => {
                 todo!("err: {err}");

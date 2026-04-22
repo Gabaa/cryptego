@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    game::{GameEngine, MoveError, PollPeerMoveError},
+    game::{GameEngine, GameError},
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
     protocol::{
         setup::{SetupError, SetupOutput},
@@ -210,10 +210,8 @@ async fn game_works() {
 
 #[derive(Debug, thiserror::Error)]
 enum TestError {
-    #[error("failed during setup")]
+    #[error("SetupError: {0}")]
     Setup(#[from] SetupError),
-    #[error("failed while polling peer move")]
-    PollPeerMove(#[from] PollPeerMoveError),
-    #[error("failed while moving")]
-    Move(#[from] MoveError),
+    #[error("GameError: {0}")]
+    Game(#[from] GameError),
 }

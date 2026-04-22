@@ -192,7 +192,14 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok((
             pp,
             zip(rank_commitments, move_commitments)
-                .map(|(rank_com, move_com)| Piece::Enemy(EnemyPiece { move_com, rank_com }))
+                .map(|(rank_com, move_com)| {
+                    Piece::Enemy(EnemyPiece {
+                        move_com,
+                        can_move: None,
+                        rank_com,
+                        rank: None,
+                    })
+                })
                 .collect(),
         ))
     }

@@ -164,7 +164,12 @@ impl<CS: CommitmentScheme> Piece<CS> {
     }
 
     pub fn new_enemy(move_com: CS::Commitment, rank_com: CS::Commitment) -> Piece<CS> {
-        Piece::Enemy(EnemyPiece { move_com, rank_com })
+        Piece::Enemy(EnemyPiece {
+            move_com,
+            can_move: None,
+            rank_com,
+            rank: None,
+        })
     }
 }
 
@@ -178,7 +183,9 @@ pub struct FriendlyPiece<CS: CommitmentScheme> {
 #[derive(Debug)]
 pub struct EnemyPiece<CS: CommitmentScheme> {
     pub move_com: CS::Commitment,
+    pub can_move: Option<bool>,
     pub rank_com: CS::Commitment,
+    pub rank: Option<Rank>,
 }
 
 #[cfg(test)]

@@ -30,11 +30,14 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             let rank = piece.rank;
             let enemy_rank = self.recv_rank_opening(pp_peer, enemy_piece).await?;
 
-            let battle_outcome = rank
+            let outcome = rank
                 .wins_battle_against(enemy_rank)
                 .ok_or(PlayError::ImmobilePieceMoved)?;
 
-            return Ok(PlayOutput::Battle(battle_outcome));
+            return Ok(PlayOutput::Battle {
+                outcome,
+                enemy_rank,
+            });
         }
 
         Ok(PlayOutput::Move)
@@ -114,7 +117,10 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
 pub enum PlayOutput {
     Move,
-    Battle(BattleOutcome),
+    Battle {
+        outcome: BattleOutcome,
+        enemy_rank: Rank,
+    },
 }
 
 pub struct MoveOutput {

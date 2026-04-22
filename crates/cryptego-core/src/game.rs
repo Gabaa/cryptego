@@ -96,7 +96,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
             Piece::Friendly(friendly_piece) => friendly_piece,
             Piece::Enemy(_) => return Err(GameError::CannotMoveEnemyPiece(Player::Local)),
         };
-        let destination_piece = match self.game_ctx.pieces.get(&destination) {
+        let destination_piece = match self.game_ctx.pieces.get_mut(&destination) {
             Some(Piece::Enemy(enemy_piece)) => Some(enemy_piece),
             Some(Piece::Friendly(_)) => {
                 return Err(GameError::CannotMoveIntoOwnPiece(Player::Local))
@@ -109,20 +109,32 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
                 origin,
                 destination,
                 origin_piece,
-                destination_piece,
+                destination_piece.as_deref(),
                 &self.commit_ctx.pp_peer,
             )
             .await?;
 
         match play_output {
-            PlayOutput::Move | PlayOutput::Battle(BattleOutcome::Win) => {
+            PlayOutput::Move
+            | PlayOutput::Battle {
+                outcome: BattleOutcome::Win,
+                ..
+            } => {
                 self.game_ctx.pieces.insert(destination, piece);
             }
-            PlayOutput::Battle(BattleOutcome::Draw) => {
+            PlayOutput::Battle {
+                outcome: BattleOutcome::Draw,
+                ..
+            } => {
                 self.game_ctx.pieces.remove(&destination);
             }
-            PlayOutput::Battle(BattleOutcome::Lose) => {
-                // already removed moving piece, nothing to do.
+            PlayOutput::Battle {
+                outcome: BattleOutcome::Lose,
+                enemy_rank,
+            } => {
+                if let Some(enemy_piece) = destination_piece {
+                    enemy_piece.rank = Some(enemy_rank);
+                };
             }
         }
 
@@ -294,7 +306,6 @@ mod tests {
      */
 
     /* TODO test list
-     * - after battle where peer wins, rank is available in state
      * - cannot move into water
      * - cannot move over water as scout
      * - cannot move more than one space as non-scout
@@ -501,6 +512,53 @@ mod tests {
         assert!(matches!(
             game_state.wait_for_peer_move().await,
             Err(GameError::NotInTurn(Player::Peer))
+        ));
+    }
+
+    #[tokio::test]
+    async fn peer_rank_visible_after_battle() {
+        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let mut game = GameEngine::new(
+            Protocol::new(TestTransport {
+                message_queue: message_queue.clone(),
+            }),
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(0, 2), friendly_piece(Rank::Scout)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                    (Position(9, 2), enemy_piece(Rank::Marshall)),
+                ],
+                true,
+            ),
+        );
+
+        assert!(matches!(
+            game.piece_at(Position(9, 2)),
+            Some(Piece::Enemy(EnemyPiece { rank: None, .. }))
+        ));
+
+        message_queue.lock().await.push_back(Message::Opening(
+            TestCommitmentValue::from(Rank::Marshall as u32),
+            (),
+        ));
+
+        timeout(
+            Duration::from_secs(10),
+            game.move_piece(Position(0, 2), Position(9, 2)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        assert!(matches!(
+            game.piece_at(Position(9, 2)),
+            Some(Piece::Enemy(EnemyPiece {
+                rank: Some(Rank::Marshall),
+                ..
+            }))
         ));
     }
 }

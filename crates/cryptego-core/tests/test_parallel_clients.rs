@@ -96,13 +96,17 @@ fn check_pieces_match_across_clients(
             }),
             Piece::Enemy(EnemyPiece {
                 move_com: cme,
+                can_move: None,
                 rank_com: cre,
+                rank: None,
             }),
         )
         | (
             Piece::Enemy(EnemyPiece {
                 move_com: cme,
+                can_move: None,
                 rank_com: cre,
+                rank: None,
             }),
             Piece::Friendly(FriendlyPiece {
                 move_com: cmf,

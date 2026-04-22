@@ -11,9 +11,9 @@ serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 async-trait = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
-tokio-macros = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
 ciborium = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-macros = { workspace = true }

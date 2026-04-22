@@ -2,10 +2,10 @@
 
 use std::collections::HashMap;
 
-use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use strum::Display;
 
 use crate::{
+    commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{BattleOutcome, Piece, Position},
     protocol::{
         play::{MoveOutput, PlayError, PlayOutput},

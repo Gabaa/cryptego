@@ -1,8 +1,7 @@
 use async_trait::async_trait;
-use cryptego_commit::CommitmentScheme;
 use serde::{Deserialize, Serialize};
 
-use crate::{model::Position, protocol::poscv::VerifierChoice};
+use crate::{commit::CommitmentScheme, model::Position, protocol::poscv::VerifierChoice};
 
 #[async_trait]
 pub trait Transport<CS: CommitmentScheme> {

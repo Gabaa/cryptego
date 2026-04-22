@@ -2,8 +2,8 @@ mod common;
 
 use std::time::Duration;
 
-use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
+    commit::pedersen::PedersenCommitment,
     game::{GameEngine, MoveError, PollPeerMoveError},
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
     protocol::{

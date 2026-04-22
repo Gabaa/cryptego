@@ -1,8 +1,6 @@
 use std::marker::PhantomData;
 
-use cryptego_commit::CommitmentScheme;
-
-use crate::transport::Transport;
+use crate::{commit::CommitmentScheme, transport::Transport};
 
 pub mod play;
 pub mod poscv;

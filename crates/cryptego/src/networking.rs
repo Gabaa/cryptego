@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
-use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
+    commit::pedersen::PedersenCommitment,
     protocol::{
         setup::{SetupError, SetupOutput},
         Protocol,

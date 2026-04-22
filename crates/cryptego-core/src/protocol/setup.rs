@@ -1,9 +1,9 @@
-use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use std::{collections::HashMap, iter::zip};
 use strum::IntoEnumIterator;
 use tracing::{debug, info};
 
 use crate::{
+    commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
     protocol::{
         poscv::{ProofInput, VerifyInfo},

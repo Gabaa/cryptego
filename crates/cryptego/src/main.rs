@@ -1,8 +1,8 @@
 mod networking;
 mod widgets;
 
-use cryptego_commit::pedersen::PedersenCommitment;
 use cryptego_core::{
+    commit::pedersen::PedersenCommitment,
     game::GameEngine,
     model::Rank::{
         self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
@@ -311,8 +311,8 @@ mod debug_client {
     use std::{collections::HashMap, ops::Add};
 
     use async_trait::async_trait;
-    use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use cryptego_core::{
+        commit::{AdditiveCommitmentScheme, CommitmentScheme},
         game::GameEngine,
         model::{KnownCommitment, Piece, Position},
         protocol::{setup::SetupOutput, Protocol},

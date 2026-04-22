@@ -1,7 +1,7 @@
-use cryptego_commit::CommitmentScheme;
 use strum::IntoEnumIterator;
 
 use crate::{
+    commit::CommitmentScheme,
     model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
     protocol::Protocol,
     transport::{Message, Transport, TransportRecvError, TransportSendError},
@@ -150,10 +150,9 @@ pub enum PlayError {
 
 #[cfg(test)]
 mod tests {
-    use cryptego_commit::pedersen::{PedersenCommitment, Value};
-
     use super::*;
     use crate::{
+        commit::pedersen::{PedersenCommitment, Value},
         model::{KnownCommitment, Rank},
         testutils::TestTransport,
     };

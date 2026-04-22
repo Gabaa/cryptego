@@ -3,6 +3,8 @@ pub mod model;
 pub mod protocol;
 pub mod transport;
 
+pub use cryptego_commit as commit;
+
 #[cfg(test)]
 mod testutils {
     use std::{
@@ -13,11 +15,11 @@ mod testutils {
     };
 
     use async_trait::async_trait;
-    use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
     use serde::{Deserialize, Serialize};
     use tokio::sync::Mutex;
 
     use crate::{
+        commit::{AdditiveCommitmentScheme, CommitmentScheme},
         model::{KnownCommitment, Piece, Position, Rank},
         protocol::setup::SetupOutput,
         transport::{Message, Transport, TransportRecvError, TransportSendError},

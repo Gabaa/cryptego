@@ -1,7 +1,11 @@
 use std::hash::Hash;
 
-use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
-use cryptego_core::{game::GameEngine, model::Position, transport::Transport};
+use cryptego_core::{
+    commit::{AdditiveCommitmentScheme, CommitmentScheme},
+    game::GameEngine,
+    model::Position,
+    transport::Transport,
+};
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };

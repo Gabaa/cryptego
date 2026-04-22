@@ -1,8 +1,10 @@
 use std::marker::PhantomData;
 
 use async_trait::async_trait;
-use cryptego_commit::CommitmentScheme;
-use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
+use cryptego_core::{
+    commit::CommitmentScheme,
+    transport::{Message, Transport, TransportRecvError, TransportSendError},
+};
 use futures::SinkExt;
 use tokio::net::{
     TcpStream,

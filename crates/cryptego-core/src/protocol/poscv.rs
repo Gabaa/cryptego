@@ -2,7 +2,6 @@
 
 use std::{collections::HashMap, iter::zip};
 
-use cryptego_commit::AdditiveCommitmentScheme;
 use rand::{
     prelude::{thread_rng, SliceRandom},
     random,
@@ -10,6 +9,7 @@ use rand::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    commit::AdditiveCommitmentScheme,
     model::KnownCommitment,
     protocol::{setup::SetupError, Protocol},
     transport::{Message, Transport},

@@ -886,13 +886,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "ciborium",
  "cryptego-core",
- "cryptego-transport",
  "eframe",
  "egui-toast",
+ "futures",
  "rand",
  "serde",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-stream",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
 ]
@@ -920,23 +924,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tokio-macros",
- "tracing",
-]
-
-[[package]]
-name = "cryptego-transport"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "ciborium",
- "cryptego-core",
- "futures",
- "serde",
- "thiserror 2.0.18",
- "tokio",
- "tokio-stream",
- "tokio-util",
  "tracing",
 ]
 

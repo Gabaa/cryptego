@@ -7,8 +7,8 @@ use cryptego_core::{
 };
 use futures::SinkExt;
 use tokio::net::{
-    TcpStream,
     tcp::{OwnedReadHalf, OwnedWriteHalf},
+    TcpStream,
 };
 use tokio_stream::StreamExt;
 use tokio_util::{
@@ -16,9 +16,6 @@ use tokio_util::{
     codec::{FramedRead, FramedWrite, LengthDelimitedCodec},
 };
 use tracing::error;
-
-/// Maximum bytes read per message.
-pub const MAX_READ_LENGTH: u64 = 8192;
 
 #[derive(Debug)]
 pub struct TcpTransport<CS: CommitmentScheme> {
@@ -70,16 +67,6 @@ impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ConnectionError {
-    #[error("io error")]
-    IoError(#[from] std::io::Error),
-    #[error("deserialize cbor failed")]
-    CborDeserialize(#[from] ciborium::de::Error<std::io::Error>),
-    #[error("serialize cbor failed")]
-    CborSerialize(#[from] ciborium::ser::Error<std::io::Error>),
 }
 
 #[cfg(test)]

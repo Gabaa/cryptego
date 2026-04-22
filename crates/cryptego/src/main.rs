@@ -1,4 +1,5 @@
 mod networking;
+mod transport;
 mod widgets;
 
 use cryptego_core::{
@@ -9,13 +10,13 @@ use cryptego_core::{
         Sergeant, Spy,
     },
 };
-use cryptego_transport::TcpTransport;
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 use tracing::{debug, info};
 
 use crate::{
     networking::{Command, Event, NetworkThreadHandler},
+    transport::TcpTransport,
     widgets::Board,
 };
 

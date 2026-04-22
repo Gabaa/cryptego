@@ -1,10 +1,5 @@
 [workspace]
-members = [
-    "crates/cryptego-core",
-    "crates/cryptego",
-    "crates/cryptego-commit",
-    "crates/cryptego-transport",
-]
+members = ["crates/cryptego-core", "crates/cryptego", "crates/cryptego-commit"]
 resolver = "2"
 
 [workspace.dependencies]

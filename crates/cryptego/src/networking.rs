@@ -8,7 +8,6 @@ use cryptego_core::{
     },
     transport::TransportRecvError,
 };
-use cryptego_transport::TcpTransport;
 use tokio::{
     net::{TcpListener, TcpStream},
     runtime::Builder,
@@ -20,7 +19,7 @@ use tokio::{
 };
 use tracing::{error, info};
 
-use crate::DEFAULT_PIECE_SETUP;
+use crate::{transport::TcpTransport, DEFAULT_PIECE_SETUP};
 
 pub struct NetworkThreadHandler {
     tx_cmd: mpsc::Sender<Command>,

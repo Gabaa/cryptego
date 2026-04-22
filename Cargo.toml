@@ -1,5 +1,10 @@
 [workspace]
-members = ["cryptego-core", "cryptego", "cryptego-commit", "cryptego-transport"]
+members = [
+    "crates/cryptego-core",
+    "crates/cryptego",
+    "crates/cryptego-commit",
+    "crates/cryptego-transport",
+]
 resolver = "2"
 
 [workspace.dependencies]
@@ -33,7 +38,3 @@ tracing-subscriber = "0.3"
 
 # Test
 criterion = "0.8"
-
-cryptego-core = { path = "cryptego-core" }
-cryptego-commit = { path = "cryptego-commit" }
-cryptego-transport = { path = "cryptego-transport" }

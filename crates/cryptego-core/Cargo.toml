@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-cryptego-commit = { workspace = true }
+cryptego-commit = { path = "../cryptego-commit" }
+
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }

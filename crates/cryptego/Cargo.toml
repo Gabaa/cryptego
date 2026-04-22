@@ -7,9 +7,9 @@ edition = "2021"
 debug_client = []
 
 [dependencies]
-cryptego-core = { workspace = true }
-cryptego-commit = { workspace = true }
-cryptego-transport = { workspace = true }
+cryptego-core = { path = "../cryptego-core" }
+cryptego-commit = { path = "../cryptego-commit" }
+cryptego-transport = { path = "../cryptego-transport" }
 
 anyhow = { workspace = true }
 serde = { workspace = true }

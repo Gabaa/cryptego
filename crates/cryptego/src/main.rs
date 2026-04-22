@@ -63,6 +63,7 @@ enum AppState {
     // Connected, ready for setup.
     Connected,
     // Setup completed, ready for play.
+    #[expect(dead_code)]
     Play {
         game_engine: Box<GameEngine<PedersenCommitment, TcpTransport<PedersenCommitment>>>,
     },

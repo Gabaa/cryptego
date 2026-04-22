@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-cryptego-core = { workspace = true }
-cryptego-commit = { workspace = true }
+cryptego-core = { path = "../cryptego-core" }
+cryptego-commit = { path = "../cryptego-commit" }
 
 anyhow = { workspace = true }
 thiserror = { workspace = true }

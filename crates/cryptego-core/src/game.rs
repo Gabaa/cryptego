@@ -1,12 +1,8 @@
 //! Game state and logic.
 
-use std::collections::HashMap;
-
-use strum::Display;
-
 use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    model::{BattleOutcome, Piece, Position},
+    model::{BattleOutcome, GameContext, Move, MoveLegalityError, Piece, Player, Position},
     protocol::{
         play::{MoveOutput, PlayError, PlayOutput},
         setup::SetupOutput,
@@ -41,10 +37,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
                 pp_own: setup_output.pp_own,
                 pp_peer: setup_output.pp_peer,
             },
-            game_ctx: GameContext {
-                player_in_turn,
-                pieces: setup_output.piece_map,
-            },
+            game_ctx: GameContext::new(setup_output.piece_map, player_in_turn),
         }
     }
 
@@ -52,40 +45,13 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         self.game_ctx.pieces.get(&position)
     }
 
-    pub fn is_move_legal(
-        &self,
-        acting_player: Player,
-        origin: Position,
-        _destination: Position,
-    ) -> Result<(), GameError> {
-        if acting_player != self.game_ctx.player_in_turn {
-            return Err(GameError::NotInTurn(acting_player));
-        }
-
-        let piece_at_origin = match self.game_ctx.pieces.get(&origin) {
-            Some(piece) => piece,
-            None => return Err(GameError::NoPieceAtOrigin),
-        };
-
-        match (piece_at_origin, acting_player) {
-            (Piece::Friendly(_), Player::Local) => {
-                // OK
-            }
-            (Piece::Enemy(_), Player::Peer) => {
-                // OK
-            }
-            _ => return Err(GameError::CannotMoveEnemyPiece(acting_player)),
-        };
-
-        Ok(())
-    }
-
     pub async fn move_piece(
         &mut self,
         origin: Position,
         destination: Position,
     ) -> Result<(), GameError> {
-        self.is_move_legal(Player::Local, origin, destination)?;
+        let mv = Move::new(origin, destination, Player::Local);
+        let cond = mv.is_legal(&self.game_ctx)?;
 
         let piece = match self.game_ctx.pieces.remove(&origin) {
             Some(piece) => piece,
@@ -216,7 +182,8 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         origin: Position,
         destination: Position,
     ) -> Result<(), GameError> {
-        self.is_move_legal(Player::Peer, origin, destination)?;
+        let mv = Move::new(origin, destination, Player::Peer);
+        let cond = mv.is_legal(&self.game_ctx)?;
 
         if let Some(piece) = self.game_ctx.pieces.remove(&origin) {
             self.game_ctx.pieces.insert(destination, piece);
@@ -228,12 +195,6 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     }
 }
 
-#[derive(Debug, Display, Clone, Copy, PartialEq, Eq)]
-pub enum Player {
-    Local,
-    Peer,
-}
-
 /// Context for handling commitments.
 #[derive(Debug)]
 #[expect(dead_code)]
@@ -242,15 +203,10 @@ pub struct CommitmentContext<CS: CommitmentScheme> {
     pp_peer: CS::PublicParameters,
 }
 
-/// Current game state.
-#[derive(Debug)]
-pub struct GameContext<CS: CommitmentScheme> {
-    player_in_turn: Player,
-    pieces: HashMap<Position, Piece<CS>>,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum GameError {
+    #[error("Illegal move: {0}")]
+    IllegalMove(#[from] MoveLegalityError),
     #[error("cannot move out of turn: player {0}")]
     NotInTurn(Player),
     #[error("cannot move enemy pieces: player {0}")]
@@ -314,6 +270,7 @@ mod tests {
      * - cannot move over pieces as scout
      * - cannot move into friendly space
      * - win when flag is captured
+     * - cannot move when game is won
      */
 
     #[tokio::test]
@@ -333,12 +290,10 @@ mod tests {
             ),
         );
         assert!(matches!(
-            game_state.is_move_legal(Player::Local, Position(0, 0), Position(1, 0)),
-            Err(GameError::NotInTurn(Player::Local))
-        ));
-        assert!(matches!(
             game_state.move_piece(Position(0, 0), Position(1, 0)).await,
-            Err(GameError::NotInTurn(Player::Local))
+            Err(GameError::IllegalMove(MoveLegalityError::NotInTurn(
+                Player::Local
+            )))
         ));
     }
 
@@ -358,11 +313,6 @@ mod tests {
                 true,
             ),
         );
-
-        assert!(matches!(
-            game_state.is_move_legal(Player::Local, Position(0, 0), Position(1, 0)),
-            Ok(())
-        ));
 
         assert!(matches!(
             game_state.move_piece(Position(0, 0), Position(1, 0)).await,
@@ -398,13 +348,8 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.is_move_legal(Player::Local, Position(2, 0), Position(3, 0)),
-            Err(GameError::NoPieceAtOrigin)
-        ));
-
-        assert!(matches!(
             game_state.move_piece(Position(2, 0), Position(3, 0)).await,
-            Err(GameError::NoPieceAtOrigin)
+            Err(GameError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
 
         assert!(game_state.piece_at(Position(2, 0)).is_none());
@@ -430,13 +375,10 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.is_move_legal(Player::Local, Position(9, 0), Position(8, 0)),
-            Err(GameError::CannotMoveEnemyPiece(Player::Local))
-        ));
-
-        assert!(matches!(
             game_state.move_piece(Position(9, 0), Position(8, 0)).await,
-            Err(GameError::CannotMoveEnemyPiece(Player::Local))
+            Err(GameError::IllegalMove(
+                MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
+            ))
         ));
 
         assert!(matches!(

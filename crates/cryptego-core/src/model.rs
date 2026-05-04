@@ -1,20 +1,28 @@
-use std::{cmp::Ordering, ops::Add};
+use std::{cmp::Ordering, collections::HashMap, ops::Add};
 
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter};
 
 use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Position(pub usize, pub usize);
+/// Current game state.
+#[derive(Debug)]
+pub struct GameContext<CS: CommitmentScheme> {
+    pub player_in_turn: Player,
+    pub pieces: HashMap<Position, Piece<CS>>,
+}
 
-impl Position {
-    pub fn manhattan_distance(&self, other: &Self) -> usize {
-        let dx = other.0.abs_diff(self.0);
-        let dy = other.1.abs_diff(self.1);
-        dx + dy
+impl<CS: CommitmentScheme> GameContext<CS> {
+    pub fn new(pieces: HashMap<Position, Piece<CS>>, player_in_turn: Player) -> GameContext<CS> {
+        GameContext {
+            player_in_turn,
+            pieces,
+        }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Position(pub usize, pub usize);
 
 impl From<(usize, usize)> for Position {
     fn from(value: (usize, usize)) -> Self {
@@ -28,6 +36,93 @@ impl Add<(usize, usize)> for Position {
     fn add(self, rhs: (usize, usize)) -> Self::Output {
         Position(self.0 + rhs.0, self.1 + rhs.1)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Move {
+    origin: Position,
+    destination: Position,
+    acting_player: Player,
+}
+
+impl Move {
+    pub fn new(origin: Position, destination: Position, acting_player: Player) -> Move {
+        Move {
+            origin,
+            destination,
+            acting_player,
+        }
+    }
+
+    pub fn is_legal<CS: CommitmentScheme>(
+        &self,
+        ctx: &GameContext<CS>,
+    ) -> Result<MoveLegalityCondition, MoveLegalityError> {
+        if self.acting_player != ctx.player_in_turn {
+            return Err(MoveLegalityError::NotInTurn(self.acting_player));
+        }
+
+        let piece_at_origin = ctx
+            .pieces
+            .get(&self.origin)
+            .ok_or(MoveLegalityError::NoPieceAtOrigin)?;
+
+        if !piece_at_origin.belongs_to(self.acting_player) {
+            return Err(MoveLegalityError::CannotMoveEnemyPiece(self.acting_player));
+        }
+
+        // TODO store opened values in piece, use to give more specific answers
+
+        // TODO handle lakes
+
+        match self.distance() {
+            0 => Err(MoveLegalityError::MustMovePiece),
+            1 => Ok(MoveLegalityCondition::IsMovablePiece),
+            _ => {
+                if self.dx() == 0 || self.dy() == 0 {
+                    Ok(MoveLegalityCondition::IsScoutPiece)
+                } else {
+                    Err(MoveLegalityError::CannotMoveDiagonally)
+                }
+            }
+        }
+    }
+
+    pub fn distance(&self) -> usize {
+        self.dx() + self.dy()
+    }
+
+    pub fn dx(&self) -> usize {
+        self.destination.0.abs_diff(self.origin.0)
+    }
+
+    pub fn dy(&self) -> usize {
+        self.destination.1.abs_diff(self.origin.1)
+    }
+}
+
+#[derive(Debug)]
+pub enum MoveLegalityCondition {
+    IsMovablePiece,
+    IsScoutPiece,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MoveLegalityError {
+    #[error("Player {0} is not in turn")]
+    NotInTurn(Player),
+    #[error("Player {0} tried to move their opponent's piece")]
+    CannotMoveEnemyPiece(Player),
+    #[error("no piece at origin")]
+    NoPieceAtOrigin,
+    #[error("cannot move into own piece: player {0}")]
+    CannotMoveIntoOwnPiece(Player),
+    #[error("piece not allowed to move")]
+    CannotMoveUnmovablePiece,
+    #[error("Must move piece")]
+    MustMovePiece,
+    #[error("Cannot move diagonally")]
+    CannotMoveDiagonally,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
@@ -171,6 +266,13 @@ impl<CS: CommitmentScheme> Piece<CS> {
             rank: None,
         })
     }
+
+    pub fn belongs_to(&self, player: Player) -> bool {
+        match self {
+            Piece::Friendly(_) => player == Player::Local,
+            Piece::Enemy(_) => player == Player::Peer,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -186,6 +288,12 @@ pub struct EnemyPiece<CS: CommitmentScheme> {
     pub can_move: Option<bool>,
     pub rank_com: CS::Commitment,
     pub rank: Option<Rank>,
+}
+
+#[derive(Debug, Display, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Player {
+    Local,
+    Peer,
 }
 
 #[cfg(test)]

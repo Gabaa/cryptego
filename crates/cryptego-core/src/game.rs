@@ -50,6 +50,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         destination: Position,
     ) -> Result<(), GameError> {
         let mv = Move::new(origin, destination, Player::Local);
+        let _ = mv.is_legal(&self.game_ctx)?;
         self.protocol.perform_move(origin, destination).await?;
         handle_move(&mut self.game_ctx, &mut self.protocol, &self.commit_ctx, mv).await
     }
@@ -338,33 +339,7 @@ mod tests {
 
     use super::*;
 
-    /* TODO api design
-     *
-     * - the protocol will be calling into this, transport, and commitment library
-     * - holds the whole game state (including commitments)
-     * - remembers which commitments are open and which are closed
-     * - needs some commitments to be opened to validate moves
-     *   - either make methods to open commitments before applying move
-     *   - or pass the necessary data into the method somehow
-     * - methods that open should take the value and randomness
-     * - battles are moves into enemy spaces, return battle data from apply_move
-     *
-     * Protocol goes:
-     *
-     * if game_state.is_move_legal(move) {
-     *   transport.send(move)
-     *   game_state.open(move)
-     * }
-     *
-     * On receive:
-     * move = transport.recv()
-     * move_opening = transport.recv()
-     * game_state.open(move_opening)
-     */
-
     /* TODO test list
-     * - cannot move into water
-     * - cannot move over water as scout
      * - cannot move more than one space as non-scout
      * - can move more than one space as scout
      * - cannot move as bomb or flag
@@ -567,19 +542,19 @@ mod tests {
             }),
             make_setup_output(
                 [
-                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 0), friendly_piece(Rank::Scout)),
                     (Position(0, 1), friendly_piece(Rank::Flag)),
-                    (Position(0, 2), friendly_piece(Rank::Scout)),
-                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(0, 2), friendly_piece(Rank::Major)),
+                    (Position(9, 0), enemy_piece(Rank::Marshall)),
                     (Position(9, 1), enemy_piece(Rank::Flag)),
-                    (Position(9, 2), enemy_piece(Rank::Marshall)),
+                    (Position(9, 2), enemy_piece(Rank::Major)),
                 ],
                 true,
             ),
         );
 
         assert!(matches!(
-            game.piece_at(Position(9, 2)),
+            game.piece_at(Position(9, 0)),
             Some(Piece::Enemy(EnemyPiece { rank: None, .. }))
         ));
 
@@ -590,14 +565,14 @@ mod tests {
 
         timeout(
             Duration::from_secs(10),
-            game.move_piece(Position(0, 2), Position(9, 2)),
+            game.move_piece(Position(0, 0), Position(9, 0)),
         )
         .await
         .unwrap()
         .unwrap();
 
         assert!(matches!(
-            game.piece_at(Position(9, 2)),
+            game.piece_at(Position(9, 0)),
             Some(Piece::Enemy(EnemyPiece {
                 rank: Some(Rank::Marshall),
                 ..
@@ -698,6 +673,70 @@ mod tests {
             game.piece_at(Position(8, 2)),
             Some(Piece::Enemy(EnemyPiece {
                 can_move: Some(true),
+                ..
+            }))
+        ));
+    }
+
+    #[tokio::test]
+    async fn cannot_move_into_lake() {
+        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let mut game = GameEngine::new(
+            Protocol::new(TestTransport {
+                message_queue: message_queue.clone(),
+            }),
+            make_setup_output(
+                [
+                    (Position(0, 0), friendly_piece(Rank::Major)),
+                    (Position(0, 1), friendly_piece(Rank::Flag)),
+                    (Position(0, 2), friendly_piece(Rank::Scout)),
+                    (Position(9, 0), enemy_piece(Rank::Major)),
+                    (Position(9, 1), enemy_piece(Rank::Flag)),
+                    (Position(9, 2), enemy_piece(Rank::Marshall)),
+                ],
+                true,
+            ),
+        );
+
+        assert!(matches!(
+            game.piece_at(Position(0, 2)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Scout,
+                ..
+            }))
+        ));
+
+        let error = game
+            .move_piece(Position(0, 2), Position(4, 2))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveIntoLake)
+        ));
+
+        assert!(matches!(
+            game.piece_at(Position(0, 2)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Scout,
+                ..
+            }))
+        ));
+
+        // Try to move completely over lake.
+        let error = game
+            .move_piece(Position(0, 2), Position(6, 2))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveIntoLake)
+        ));
+
+        assert!(matches!(
+            game.piece_at(Position(0, 2)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Scout,
                 ..
             }))
         ));

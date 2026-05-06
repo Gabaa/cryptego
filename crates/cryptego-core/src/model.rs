@@ -5,6 +5,17 @@ use strum::{Display, EnumIter};
 
 use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
+const LAKE_POSITIONS: [Position; 8] = [
+    Position(4, 2),
+    Position(5, 2),
+    Position(4, 3),
+    Position(5, 3),
+    Position(4, 6),
+    Position(5, 6),
+    Position(4, 7),
+    Position(5, 7),
+];
+
 /// Current game state.
 #[derive(Debug)]
 pub struct GameContext<CS: CommitmentScheme> {
@@ -73,7 +84,12 @@ impl Move {
 
         // TODO store opened values in piece, use to give more specific answers
 
-        // TODO handle lakes
+        // Make sure the piece does not move into a lake.
+        for pos in self.path() {
+            if LAKE_POSITIONS.contains(&pos) {
+                return Err(MoveLegalityError::CannotMoveIntoLake);
+            }
+        }
 
         let mut conditions = Vec::new();
 
@@ -85,7 +101,7 @@ impl Move {
             conditions.push(MoveLegalityCondition::CheckCanMove)
         }
         if d > 1 {
-            if self.dx() == 0 || self.dy() == 0 {
+            if self.delta_row() == 0 || self.delta_col() == 0 {
                 conditions.push(MoveLegalityCondition::CheckIsScout);
             } else {
                 return Err(MoveLegalityError::CannotMoveDiagonally);
@@ -96,15 +112,24 @@ impl Move {
     }
 
     pub fn distance(&self) -> usize {
-        self.dx() + self.dy()
+        self.delta_row() + self.delta_col()
     }
 
-    pub fn dx(&self) -> usize {
+    pub fn delta_row(&self) -> usize {
         self.destination.0.abs_diff(self.origin.0)
     }
 
-    pub fn dy(&self) -> usize {
+    pub fn delta_col(&self) -> usize {
         self.destination.1.abs_diff(self.origin.1)
+    }
+
+    pub fn path(&self) -> Vec<Position> {
+        let direction_row = self.delta_row() / self.distance();
+        let direction_col = self.delta_col() / self.distance();
+
+        (0..=self.distance())
+            .map(|i| self.origin + (direction_row * i, direction_col * i))
+            .collect()
     }
 }
 
@@ -130,6 +155,8 @@ pub enum MoveLegalityError {
     MustMovePiece,
     #[error("Cannot move diagonally")]
     CannotMoveDiagonally,
+    #[error("Cannot move into lake")]
+    CannotMoveIntoLake,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]

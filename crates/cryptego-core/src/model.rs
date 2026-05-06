@@ -314,6 +314,15 @@ pub enum Player {
     Peer,
 }
 
+impl Player {
+    pub fn other_player(&self) -> Self {
+        match self {
+            Player::Local => Player::Peer,
+            Player::Peer => Player::Local,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use strum::IntoEnumIterator;

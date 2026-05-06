@@ -112,10 +112,10 @@ mod testutils {
     }
 
     #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
-    pub struct TestCommitment(u32);
+    pub struct TestCommitment(pub u32);
 
     #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Hash, Clone)]
-    pub struct TestCommitmentValue(u32);
+    pub struct TestCommitmentValue(pub u32);
 
     impl Add for TestCommitmentValue {
         type Output = TestCommitmentValue;

@@ -40,9 +40,9 @@ impl Add<(usize, usize)> for Position {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Move {
-    origin: Position,
-    destination: Position,
-    acting_player: Player,
+    pub origin: Position,
+    pub destination: Position,
+    pub acting_player: Player,
 }
 
 impl Move {
@@ -57,7 +57,7 @@ impl Move {
     pub fn is_legal<CS: CommitmentScheme>(
         &self,
         ctx: &GameContext<CS>,
-    ) -> Result<MoveLegalityCondition, MoveLegalityError> {
+    ) -> Result<Vec<MoveLegalityCondition>, MoveLegalityError> {
         if self.acting_player != ctx.player_in_turn {
             return Err(MoveLegalityError::NotInTurn(self.acting_player));
         }
@@ -75,17 +75,24 @@ impl Move {
 
         // TODO handle lakes
 
-        match self.distance() {
-            0 => Err(MoveLegalityError::MustMovePiece),
-            1 => Ok(MoveLegalityCondition::IsMovablePiece),
-            _ => {
-                if self.dx() == 0 || self.dy() == 0 {
-                    Ok(MoveLegalityCondition::IsScoutPiece)
-                } else {
-                    Err(MoveLegalityError::CannotMoveDiagonally)
-                }
+        let mut conditions = Vec::new();
+
+        let d = self.distance();
+        if d == 0 {
+            return Err(MoveLegalityError::MustMovePiece);
+        }
+        if d >= 1 {
+            conditions.push(MoveLegalityCondition::CheckCanMove)
+        }
+        if d > 1 {
+            if self.dx() == 0 || self.dy() == 0 {
+                conditions.push(MoveLegalityCondition::CheckIsScout);
+            } else {
+                return Err(MoveLegalityError::CannotMoveDiagonally);
             }
         }
+
+        Ok(conditions)
     }
 
     pub fn distance(&self) -> usize {
@@ -103,8 +110,8 @@ impl Move {
 
 #[derive(Debug)]
 pub enum MoveLegalityCondition {
-    IsMovablePiece,
-    IsScoutPiece,
+    CheckCanMove,
+    CheckIsScout,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -205,6 +212,7 @@ pub struct KnownCommitment<CS: CommitmentScheme> {
     value: CS::Value,
     randomness: CS::Randomness,
     commitment: CS::Commitment,
+    is_revealed: bool,
 }
 
 impl<CS: CommitmentScheme> KnownCommitment<CS> {
@@ -213,6 +221,7 @@ impl<CS: CommitmentScheme> KnownCommitment<CS> {
             value,
             randomness,
             commitment,
+            is_revealed: false,
         }
     }
 
@@ -227,6 +236,14 @@ impl<CS: CommitmentScheme> KnownCommitment<CS> {
     pub fn commitment(&self) -> &CS::Commitment {
         &self.commitment
     }
+
+    pub fn is_revealed(&self) -> bool {
+        self.is_revealed
+    }
+
+    pub fn reveal(&mut self) {
+        self.is_revealed = true;
+    }
 }
 
 impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
@@ -235,6 +252,7 @@ impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
             value: CS::add_values(pp, &self.value, &rhs.value),
             randomness: CS::add_randomness(pp, &self.randomness, &rhs.randomness),
             commitment: CS::add_commitments(pp, &self.commitment, &rhs.commitment),
+            is_revealed: self.is_revealed | rhs.is_revealed,
         }
     }
 }

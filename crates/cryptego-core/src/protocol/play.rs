@@ -2,7 +2,7 @@ use strum::IntoEnumIterator;
 
 use crate::{
     commit::CommitmentScheme,
-    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
+    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Move, Player, Position, Rank},
     protocol::Protocol,
     transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
@@ -12,51 +12,25 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         &mut self,
         origin: Position,
         destination: Position,
-        piece: &FriendlyPiece<CS>,
-        destination_piece: Option<&EnemyPiece<CS>>,
-        pp_peer: &CS::PublicParameters,
-    ) -> Result<PlayOutput, PlayError> {
-        // TODO: remember which commitments are already open
-
+    ) -> Result<(), PlayError> {
         self.transport
             .send(Message::Move(origin, destination))
             .await?;
-        self.open_move(piece).await?;
 
-        // TODO: if scout move, open rank
-
-        if let Some(enemy_piece) = destination_piece {
-            self.open_rank(piece).await?;
-            let rank = piece.rank;
-            let enemy_rank = self.recv_rank_opening(pp_peer, enemy_piece).await?;
-
-            let outcome = rank
-                .wins_battle_against(enemy_rank)
-                .ok_or(PlayError::ImmobilePieceMoved)?;
-
-            return Ok(PlayOutput::Battle {
-                outcome,
-                enemy_rank,
-            });
-        }
-
-        Ok(PlayOutput::Move)
+        Ok(())
     }
 
-    pub async fn receive_move(&mut self) -> Result<MoveOutput, PlayError> {
+    pub async fn receive_move(&mut self) -> Result<Move, PlayError> {
         let (origin, destination) = match self.transport.recv().await {
             Ok(Message::Move(origin, destination)) => (origin, destination),
             Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
             Err(err) => return Err(err)?,
         };
 
-        Ok(MoveOutput {
-            origin,
-            destination,
-        })
+        Ok(Move::new(origin, destination, Player::Peer))
     }
 
-    async fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
+    pub async fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
         self.transport
             .send(Message::Opening(
                 piece.move_com.value().clone(),

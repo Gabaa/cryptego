@@ -3,38 +3,54 @@ pub mod model;
 pub mod protocol;
 pub mod transport;
 
+pub use cryptego_commit as commit;
+
 #[cfg(test)]
 mod testutils {
     use std::{
         collections::{HashMap, VecDeque},
         ops::Add,
         result::Result,
-        sync::{Arc, Mutex},
+        sync::Arc,
     };
 
-    use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
+    use async_trait::async_trait;
     use serde::{Deserialize, Serialize};
+    use tokio::sync::Mutex;
 
     use crate::{
+        commit::{AdditiveCommitmentScheme, CommitmentScheme},
         model::{KnownCommitment, Piece, Position, Rank},
         protocol::setup::SetupOutput,
         transport::{Message, Transport, TransportRecvError, TransportSendError},
     };
 
-    pub struct TestTransport<'a, CS: CommitmentScheme> {
-        pub message_queue: Arc<Mutex<VecDeque<Message<'a, CS>>>>,
+    pub struct TestTransport<CS: CommitmentScheme> {
+        pub message_queue: Arc<Mutex<VecDeque<Message<CS>>>>,
     }
 
-    impl<'a, CS: CommitmentScheme> Transport<CS> for TestTransport<'a, CS> {
-        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
-            self.message_queue
-                .lock()
-                .unwrap()
-                .pop_front()
-                .ok_or(TransportRecvError::NoMessage)
+    impl<CS: CommitmentScheme> TestTransport<CS> {
+        pub fn new() -> Self {
+            TestTransport {
+                message_queue: Arc::new(Mutex::new(VecDeque::new())),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl<CS: CommitmentScheme> Transport<CS> for TestTransport<CS> {
+        async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
+            loop {
+                let mut queue = self.message_queue.lock().await;
+
+                match queue.pop_front() {
+                    Some(message) => return Ok(message),
+                    None => tokio::task::yield_now().await,
+                }
+            }
         }
 
-        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
+        async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
     }
@@ -96,10 +112,10 @@ mod testutils {
     }
 
     #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
-    pub struct TestCommitment(u32);
+    pub struct TestCommitment(pub u32);
 
     #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Hash, Clone)]
-    pub struct TestCommitmentValue(u32);
+    pub struct TestCommitmentValue(pub u32);
 
     impl Add for TestCommitmentValue {
         type Output = TestCommitmentValue;

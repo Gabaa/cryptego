@@ -1,0 +1,31 @@
+[package]
+name = "cryptego"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+debug_client = []
+
+[dependencies]
+cryptego-core = { path = "../cryptego-core" }
+
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+
+eframe = { workspace = true }
+egui-toast = { workspace = true }
+
+tokio = { workspace = true, features = ["full"] }
+async-trait = { workspace = true }
+futures = { workspace = true }
+tokio-util = { workspace = true, features = ["codec"] }
+tokio-stream = { workspace = true }
+
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+ciborium = { workspace = true }
+
+[dev-dependencies]
+rand = { workspace = true }

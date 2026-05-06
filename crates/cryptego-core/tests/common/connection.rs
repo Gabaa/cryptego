@@ -1,14 +1,16 @@
-use std::{
-    sync::{
-        mpsc::{channel, Receiver, Sender},
-        Arc,
-    },
-    time::Duration,
+use std::time::Duration;
+
+use async_trait::async_trait;
+use cryptego_core::{
+    commit::CommitmentScheme,
+    transport::{Message, Transport, TransportRecvError, TransportSendError},
+};
+use tokio::{
+    sync::mpsc::{channel, Receiver, Sender},
+    time::timeout,
 };
 
-use cryptego_commit::CommitmentScheme;
-use cryptego_core::transport::{Message, Transport, TransportRecvError, TransportSendError};
-
+#[derive(Debug)]
 pub struct LocalProtocolConnection {
     name: String,
 
@@ -18,8 +20,8 @@ pub struct LocalProtocolConnection {
 
 impl LocalProtocolConnection {
     pub fn new_pair() -> (Self, Self) {
-        let (tx1, rx1) = channel::<Vec<u8>>();
-        let (tx2, rx2) = channel::<Vec<u8>>();
+        let (tx1, rx1) = channel::<Vec<u8>>(5);
+        let (tx2, rx2) = channel::<Vec<u8>>(5);
 
         (
             LocalProtocolConnection {
@@ -38,24 +40,26 @@ impl LocalProtocolConnection {
 
 const RECV_TIMEOUT: Duration = Duration::from_millis(3000);
 
+#[async_trait]
 impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
-    fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
+    async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
         eprintln!("{} waiting for message", self.name);
 
-        let bytes = self
-            .rx
-            .recv_timeout(RECV_TIMEOUT)
-            .map_err(|_| TransportRecvError::NoMessage)?;
+        let bytes = match timeout(RECV_TIMEOUT, self.rx.recv()).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Err(TransportRecvError::PeerDisconnected),
+            Err(err) => return Err(TransportRecvError::ReceiveFailed(Box::new(err))),
+        };
 
         let val = ciborium::from_reader(bytes.as_slice())
-            .map_err(|e| TransportRecvError::DeserializeFailed(Arc::new(e)))?;
+            .map_err(|e| TransportRecvError::DeserializeFailed(Box::new(e)))?;
 
         eprintln!("{} receiving message: {:?}", self.name, val);
 
         Ok(val)
     }
 
-    fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
+    async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError> {
         eprintln!("{} sending message: {:?}", self.name, message);
 
         let mut buffer = Vec::new();
@@ -65,6 +69,7 @@ impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
 
         self.tx
             .send(buffer)
+            .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))?;
 
         Ok(())

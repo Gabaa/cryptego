@@ -1,19 +1,39 @@
-use std::{cmp::Ordering, ops::Add};
+use std::{cmp::Ordering, collections::HashMap, ops::Add};
 
-use cryptego_commit::{AdditiveCommitmentScheme, CommitmentScheme};
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Position(pub usize, pub usize);
+use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
-impl Position {
-    pub fn manhattan_distance(&self, other: &Self) -> usize {
-        let dx = other.0.abs_diff(self.0);
-        let dy = other.1.abs_diff(self.1);
-        dx + dy
+const LAKE_POSITIONS: [Position; 8] = [
+    Position(4, 2),
+    Position(5, 2),
+    Position(4, 3),
+    Position(5, 3),
+    Position(4, 6),
+    Position(5, 6),
+    Position(4, 7),
+    Position(5, 7),
+];
+
+/// Current game state.
+#[derive(Debug)]
+pub struct GameContext<CS: CommitmentScheme> {
+    pub player_in_turn: Player,
+    pub pieces: HashMap<Position, Piece<CS>>,
+}
+
+impl<CS: CommitmentScheme> GameContext<CS> {
+    pub fn new(pieces: HashMap<Position, Piece<CS>>, player_in_turn: Player) -> GameContext<CS> {
+        GameContext {
+            player_in_turn,
+            pieces,
+        }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Position(pub usize, pub usize);
 
 impl From<(usize, usize)> for Position {
     fn from(value: (usize, usize)) -> Self {
@@ -27,6 +47,116 @@ impl Add<(usize, usize)> for Position {
     fn add(self, rhs: (usize, usize)) -> Self::Output {
         Position(self.0 + rhs.0, self.1 + rhs.1)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Move {
+    pub origin: Position,
+    pub destination: Position,
+    pub acting_player: Player,
+}
+
+impl Move {
+    pub fn new(origin: Position, destination: Position, acting_player: Player) -> Move {
+        Move {
+            origin,
+            destination,
+            acting_player,
+        }
+    }
+
+    pub fn is_legal<CS: CommitmentScheme>(
+        &self,
+        ctx: &GameContext<CS>,
+    ) -> Result<Vec<MoveLegalityCondition>, MoveLegalityError> {
+        if self.acting_player != ctx.player_in_turn {
+            return Err(MoveLegalityError::NotInTurn(self.acting_player));
+        }
+
+        let piece_at_origin = ctx
+            .pieces
+            .get(&self.origin)
+            .ok_or(MoveLegalityError::NoPieceAtOrigin)?;
+
+        if !piece_at_origin.belongs_to(self.acting_player) {
+            return Err(MoveLegalityError::CannotMoveEnemyPiece(self.acting_player));
+        }
+
+        // TODO store opened values in piece, use to give more specific answers
+
+        // Make sure the piece does not move into a lake.
+        for pos in self.path() {
+            if LAKE_POSITIONS.contains(&pos) {
+                return Err(MoveLegalityError::CannotMoveIntoLake);
+            }
+        }
+
+        let mut conditions = Vec::new();
+
+        let d = self.distance();
+        if d == 0 {
+            return Err(MoveLegalityError::MustMovePiece);
+        }
+        if d >= 1 {
+            conditions.push(MoveLegalityCondition::CheckCanMove)
+        }
+        if d > 1 {
+            if self.delta_row() == 0 || self.delta_col() == 0 {
+                conditions.push(MoveLegalityCondition::CheckIsScout);
+            } else {
+                return Err(MoveLegalityError::CannotMoveDiagonally);
+            }
+        }
+
+        Ok(conditions)
+    }
+
+    pub fn distance(&self) -> usize {
+        self.delta_row() + self.delta_col()
+    }
+
+    pub fn delta_row(&self) -> usize {
+        self.destination.0.abs_diff(self.origin.0)
+    }
+
+    pub fn delta_col(&self) -> usize {
+        self.destination.1.abs_diff(self.origin.1)
+    }
+
+    pub fn path(&self) -> Vec<Position> {
+        let direction_row = self.delta_row() / self.distance();
+        let direction_col = self.delta_col() / self.distance();
+
+        (0..=self.distance())
+            .map(|i| self.origin + (direction_row * i, direction_col * i))
+            .collect()
+    }
+}
+
+#[derive(Debug)]
+pub enum MoveLegalityCondition {
+    CheckCanMove,
+    CheckIsScout,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MoveLegalityError {
+    #[error("Player {0} is not in turn")]
+    NotInTurn(Player),
+    #[error("Player {0} tried to move their opponent's piece")]
+    CannotMoveEnemyPiece(Player),
+    #[error("no piece at origin")]
+    NoPieceAtOrigin,
+    #[error("cannot move into own piece: player {0}")]
+    CannotMoveIntoOwnPiece(Player),
+    #[error("piece not allowed to move")]
+    CannotMoveUnmovablePiece,
+    #[error("Must move piece")]
+    MustMovePiece,
+    #[error("Cannot move diagonally")]
+    CannotMoveDiagonally,
+    #[error("Cannot move into lake")]
+    CannotMoveIntoLake,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
@@ -109,6 +239,7 @@ pub struct KnownCommitment<CS: CommitmentScheme> {
     value: CS::Value,
     randomness: CS::Randomness,
     commitment: CS::Commitment,
+    is_revealed: bool,
 }
 
 impl<CS: CommitmentScheme> KnownCommitment<CS> {
@@ -117,6 +248,7 @@ impl<CS: CommitmentScheme> KnownCommitment<CS> {
             value,
             randomness,
             commitment,
+            is_revealed: false,
         }
     }
 
@@ -131,6 +263,14 @@ impl<CS: CommitmentScheme> KnownCommitment<CS> {
     pub fn commitment(&self) -> &CS::Commitment {
         &self.commitment
     }
+
+    pub fn is_revealed(&self) -> bool {
+        self.is_revealed
+    }
+
+    pub fn reveal(&mut self) {
+        self.is_revealed = true;
+    }
 }
 
 impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
@@ -139,6 +279,7 @@ impl<CS: AdditiveCommitmentScheme> KnownCommitment<CS> {
             value: CS::add_values(pp, &self.value, &rhs.value),
             randomness: CS::add_randomness(pp, &self.randomness, &rhs.randomness),
             commitment: CS::add_commitments(pp, &self.commitment, &rhs.commitment),
+            is_revealed: self.is_revealed | rhs.is_revealed,
         }
     }
 }
@@ -163,7 +304,19 @@ impl<CS: CommitmentScheme> Piece<CS> {
     }
 
     pub fn new_enemy(move_com: CS::Commitment, rank_com: CS::Commitment) -> Piece<CS> {
-        Piece::Enemy(EnemyPiece { move_com, rank_com })
+        Piece::Enemy(EnemyPiece {
+            move_com,
+            can_move: None,
+            rank_com,
+            rank: None,
+        })
+    }
+
+    pub fn belongs_to(&self, player: Player) -> bool {
+        match self {
+            Piece::Friendly(_) => player == Player::Local,
+            Piece::Enemy(_) => player == Player::Peer,
+        }
     }
 }
 
@@ -177,7 +330,24 @@ pub struct FriendlyPiece<CS: CommitmentScheme> {
 #[derive(Debug)]
 pub struct EnemyPiece<CS: CommitmentScheme> {
     pub move_com: CS::Commitment,
+    pub can_move: Option<bool>,
     pub rank_com: CS::Commitment,
+    pub rank: Option<Rank>,
+}
+
+#[derive(Debug, Display, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Player {
+    Local,
+    Peer,
+}
+
+impl Player {
+    pub fn other_player(&self) -> Self {
+        match self {
+            Player::Local => Player::Peer,
+            Player::Peer => Player::Local,
+        }
+    }
 }
 
 #[cfg(test)]

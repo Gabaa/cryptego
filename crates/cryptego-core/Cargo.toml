@@ -4,16 +4,16 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-cryptego-commit = { workspace = true }
+cryptego-commit = { path = "../cryptego-commit" }
+
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
-mockall = { workspace = true }
 ciborium = { workspace = true }
-
-[lints.clippy]
-expect_used = "warn"
-unwrap_used = "warn"
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-macros = { workspace = true }

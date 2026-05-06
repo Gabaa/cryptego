@@ -2,7 +2,6 @@
 
 use std::{collections::HashMap, iter::zip};
 
-use cryptego_commit::AdditiveCommitmentScheme;
 use rand::{
     prelude::{thread_rng, SliceRandom},
     random,
@@ -10,6 +9,7 @@ use rand::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    commit::AdditiveCommitmentScheme,
     model::KnownCommitment,
     protocol::{setup::SetupError, Protocol},
     transport::{Message, Transport},
@@ -64,10 +64,10 @@ impl<'a, CS: AdditiveCommitmentScheme> VerifyInfo<'a, CS> {
     }
 }
 
-impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
-    pub fn prove_shuffled_commitment_values(
+impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
+    pub async fn prove_shuffled_commitment_values(
         &mut self,
-        proof_input: ProofInput<CS>,
+        proof_input: ProofInput<'a, CS>,
     ) -> Result<(), SetupError> {
         let ProofInput {
             pp,
@@ -90,17 +90,20 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             let blinded_shuffled_commitments = permute(&blinded_commitments, &permutation);
 
             self.transport
-                .send(Message::from_commitments(&blinded_shuffled_commitments))?;
-            let Message::VerifierChoice(choice) = self.transport.recv()? else {
+                .send(Message::Commitments(blinded_shuffled_commitments))
+                .await?;
+            let Message::VerifierChoice(choice) = self.transport.recv().await? else {
                 return Err(SetupError::WrongMessageReceived("expected verifier choice"));
             };
 
-            match choice.into_owned() {
+            match choice {
                 VerifierChoice::RevealPermutationAndBlinding => {
                     self.transport
-                        .send(Message::from_permutation(&permutation.to_vec()))?;
+                        .send(Message::Permutation(permutation.to_vec()))
+                        .await?;
                     self.transport
-                        .send(Message::from_randomness(&blinding_random_values))?;
+                        .send(Message::Randomness(blinding_random_values))
+                        .await?;
                 }
                 VerifierChoice::RevealInnerValues => {
                     // TODO: too much cloning and allocation here!
@@ -112,10 +115,12 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
                             .collect();
                     let shuffled_added_random_values = permute(&added_random_values, &permutation);
 
-                    self.transport.send(Message::from_openings(&(
-                        shuffled_values,
-                        shuffled_added_random_values,
-                    )))?;
+                    self.transport
+                        .send(Message::Openings(
+                            shuffled_values,
+                            shuffled_added_random_values,
+                        ))
+                        .await?;
                 }
             }
         }
@@ -123,9 +128,9 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(())
     }
 
-    pub fn verify_shuffled_commitment_values(
+    pub async fn verify_shuffled_commitment_values(
         &mut self,
-        verify_info: VerifyInfo<CS>,
+        verify_info: VerifyInfo<'a, CS>,
     ) -> Result<(), SetupError> {
         let VerifyInfo {
             pp,
@@ -134,23 +139,22 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         } = verify_info;
 
         for _ in 0..PROOF_ITERATION_COUNT {
-            let Message::Commitments(blinded_shuffled_commitments) = self.transport.recv()? else {
+            let Message::Commitments(blinded_shuffled_commitments) = self.transport.recv().await?
+            else {
                 return Err(SetupError::WrongMessageReceived("expected commitments"));
             };
-            let blinded_shuffled_commitments = blinded_shuffled_commitments.into_owned();
 
             let choice = random_choice();
-            self.transport
-                .send(Message::from_verifier_choice(&choice))?;
+            self.transport.send(Message::VerifierChoice(choice)).await?;
 
             match choice {
                 VerifierChoice::RevealPermutationAndBlinding => {
-                    let Message::Permutation(permutation) = self.transport.recv()? else {
+                    let Message::Permutation(permutation) = self.transport.recv().await? else {
                         return Err(SetupError::WrongMessageReceived("expected permutation"));
                     };
-                    let permutation = permutation.into_owned();
                     validate_permutation(&permutation)?;
-                    let Message::Randomness(blinding_random_values) = self.transport.recv()? else {
+                    let Message::Randomness(blinding_random_values) = self.transport.recv().await?
+                    else {
                         return Err(SetupError::WrongMessageReceived("expected randomness"));
                     };
 
@@ -174,10 +178,11 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
                     }
                 }
                 VerifierChoice::RevealInnerValues => {
-                    let Message::Openings(shuffled_values) = self.transport.recv()? else {
+                    let Message::Openings(shuffled_values, shuffled_randomness) =
+                        self.transport.recv().await?
+                    else {
                         return Err(SetupError::WrongMessageReceived("expected openings"));
                     };
-                    let (shuffled_values, shuffled_randomness) = shuffled_values.into_owned();
 
                     let mut counter = HashMap::new();
 

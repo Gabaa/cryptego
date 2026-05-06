@@ -1,77 +1,55 @@
-use cryptego_commit::CommitmentScheme;
 use strum::IntoEnumIterator;
 
 use crate::{
-    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Position, Rank},
+    commit::CommitmentScheme,
+    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Move, Player, Position, Rank},
     protocol::Protocol,
     transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
 
 impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
-    pub fn perform_move(
+    pub async fn perform_move(
         &mut self,
         origin: Position,
         destination: Position,
-        piece: &FriendlyPiece<CS>,
-        destination_piece: Option<&EnemyPiece<CS>>,
-        pp_peer: &CS::PublicParameters,
-    ) -> Result<PlayOutput, PlayError> {
-        // TODO: remember which commitments are already open
-
+    ) -> Result<(), PlayError> {
         self.transport
-            .send(Message::from_move(&(origin, destination)))?;
-        self.open_move(piece)?;
+            .send(Message::Move(origin, destination))
+            .await?;
 
-        // TODO: if scout move, open rank
-
-        if let Some(enemy_piece) = destination_piece {
-            self.open_rank(piece)?;
-            let rank = piece.rank;
-            let enemy_rank = self.recv_rank_opening(pp_peer, enemy_piece)?;
-
-            let battle_outcome = rank
-                .wins_battle_against(enemy_rank)
-                .ok_or(PlayError::ImmobilePieceMoved)?;
-
-            return Ok(PlayOutput::Battle(battle_outcome));
-        }
-
-        Ok(PlayOutput::Move)
-    }
-
-    pub fn receive_move(&mut self) -> Result<MoveOutput, PlayError> {
-        let mov = match self.transport.recv() {
-            Ok(Message::Move(mov)) => mov,
-            Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
-            Err(TransportRecvError::NoMessage) => return Err(PlayError::NoMessageReceived),
-            Err(err) => return Err(err)?,
-        };
-
-        Ok(MoveOutput {
-            origin: mov.0,
-            destination: mov.1,
-        })
-    }
-
-    fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
-        self.transport.send(Message::from_opening(&(
-            piece.move_com.value().clone(),
-            piece.move_com.randomness().clone(),
-        )))?;
         Ok(())
     }
 
-    fn recv_move_opening(
+    pub async fn receive_move(&mut self) -> Result<Move, PlayError> {
+        let (origin, destination) = match self.transport.recv().await {
+            Ok(Message::Move(origin, destination)) => (origin, destination),
+            Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
+            Err(err) => return Err(err)?,
+        };
+
+        Ok(Move::new(origin, destination, Player::Peer))
+    }
+
+    pub async fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
+        self.transport
+            .send(Message::Opening(
+                piece.move_com.value().clone(),
+                piece.move_com.randomness().clone(),
+            ))
+            .await?;
+        Ok(())
+    }
+
+    pub async fn recv_move_opening(
         &mut self,
-        pp: &CS::PublicParameters,
+        pp_peer: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<bool, PlayError> {
-        let Message::Opening(opening) = self.transport.recv()? else {
+        let Message::Opening(v, r) = self.transport.recv().await? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
 
-        let (v, r) = opening.into_owned();
-        if !CS::open(pp, &v, &r, &piece.move_com) {
+        if !CS::open(pp_peer, &v, &r, &piece.move_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
 
@@ -79,24 +57,25 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             .map_err(|_| PlayError::InvalidMoveCommitmentValue)
     }
 
-    fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
-        self.transport.send(Message::from_opening(&(
-            piece.rank_com.value().clone(),
-            piece.rank_com.randomness().clone(),
-        )))?;
+    pub async fn open_rank(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
+        self.transport
+            .send(Message::Opening(
+                piece.rank_com.value().clone(),
+                piece.rank_com.randomness().clone(),
+            ))
+            .await?;
         Ok(())
     }
 
-    fn recv_rank_opening(
+    pub async fn recv_rank_opening(
         &mut self,
         pp: &CS::PublicParameters,
         piece: &EnemyPiece<CS>,
     ) -> Result<Rank, PlayError> {
-        let Message::Opening(opening) = self.transport.recv()? else {
+        let Message::Opening(v, r) = self.transport.recv().await? else {
             return Err(PlayError::WrongMessageReceived("expected opening"));
         };
 
-        let (v, r) = opening.into_owned();
         if !CS::open(pp, &v, &r, &piece.rank_com) {
             return Err(PlayError::InvalidCommitmentOpening);
         }
@@ -112,7 +91,10 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
 pub enum PlayOutput {
     Move,
-    Battle(BattleOutcome),
+    Battle {
+        outcome: BattleOutcome,
+        enemy_rank: Rank,
+    },
 }
 
 pub struct MoveOutput {
@@ -138,8 +120,6 @@ pub enum PlayError {
     InvalidMoveCommitmentValue,
     #[error("invalid rank commitment value")]
     InvalidRankCommitmentValue,
-    #[error("no message received")]
-    NoMessageReceived,
     #[error("wrong message received: {0}")]
     WrongMessageReceived(&'static str),
     #[error("error while receiving: {0}")]
@@ -150,31 +130,15 @@ pub enum PlayError {
 
 #[cfg(test)]
 mod tests {
-    use cryptego_commit::pedersen::{PedersenCommitment, Value};
-
     use super::*;
-    use crate::model::{KnownCommitment, Rank};
+    use crate::{
+        commit::pedersen::{PedersenCommitment, Value},
+        model::{KnownCommitment, Rank},
+        testutils::TestTransport,
+    };
 
-    struct MockTransport {}
-
-    impl MockTransport {
-        fn new() -> MockTransport {
-            MockTransport {}
-        }
-    }
-
-    impl<CS: CommitmentScheme> Transport<CS> for MockTransport {
-        fn recv(&mut self) -> Result<Message<'_, CS>, TransportRecvError> {
-            todo!()
-        }
-
-        fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn it_works() {
+    #[tokio::test]
+    async fn it_works() {
         let pp = PedersenCommitment::generate_public_parameters(256);
 
         let vm = Value::from(Rank::Marshall as u32);
@@ -191,9 +155,9 @@ mod tests {
             rank_com,
         };
 
-        let mut protocol = Protocol::new(MockTransport::new());
+        let mut protocol = Protocol::new(TestTransport::new());
 
-        assert!(matches!(protocol.open_move(&piece), Ok(())));
-        assert!(matches!(protocol.open_rank(&piece), Ok(())));
+        assert!(matches!(protocol.open_move(&piece).await, Ok(())));
+        assert!(matches!(protocol.open_rank(&piece).await, Ok(())));
     }
 }

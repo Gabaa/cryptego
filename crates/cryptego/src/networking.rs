@@ -19,7 +19,7 @@ use tokio::{
 };
 use tracing::{error, info};
 
-use crate::{transport::TcpTransport, DEFAULT_PIECE_SETUP};
+use crate::{transport::tcp::TcpTransport, DEFAULT_PIECE_SETUP};
 
 pub struct NetworkThreadHandler {
     tx_cmd: mpsc::Sender<Command>,

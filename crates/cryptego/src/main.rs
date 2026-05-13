@@ -16,7 +16,7 @@ use tracing::{debug, info};
 
 use crate::{
     networking::{Command, Event, NetworkThreadHandler},
-    transport::TcpTransport,
+    transport::tcp::TcpTransport,
     widgets::Board,
 };
 

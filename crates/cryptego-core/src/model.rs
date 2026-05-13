@@ -32,6 +32,27 @@ impl<CS: CommitmentScheme> GameContext<CS> {
     }
 }
 
+/// Context for handling commitments.
+#[derive(Debug)]
+pub struct CommitmentContext<CS: CommitmentScheme> {
+    pp_own: CS::PublicParameters,
+    pp_peer: CS::PublicParameters,
+}
+
+impl<CS: CommitmentScheme> CommitmentContext<CS> {
+    pub fn new(pp_own: CS::PublicParameters, pp_peer: CS::PublicParameters) -> Self {
+        CommitmentContext { pp_own, pp_peer }
+    }
+
+    pub fn pp_own(&self) -> &CS::PublicParameters {
+        &self.pp_own
+    }
+
+    pub fn pp_peer(&self) -> &CS::PublicParameters {
+        &self.pp_peer
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Position(pub usize, pub usize);
 

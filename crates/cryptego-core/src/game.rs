@@ -3,10 +3,10 @@
 use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{
-        BattleOutcome, GameContext, Move, MoveLegalityCondition, MoveLegalityError, Piece, Player,
-        Position, Rank,
+        BattleOutcome, CommitmentContext, GameContext, Move, MoveLegalityCondition,
+        MoveLegalityError, Piece, Player, Position,
     },
-    protocol::{play::PlayError, setup::SetupOutput, Protocol},
+    protocol::{Protocol, play::PlayError, setup::SetupOutput},
     transport::Transport,
 };
 
@@ -32,10 +32,7 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
 
         GameEngine {
             protocol,
-            commit_ctx: CommitmentContext {
-                pp_own: setup_output.pp_own,
-                pp_peer: setup_output.pp_peer,
-            },
+            commit_ctx: CommitmentContext::new(setup_output.pp_own, setup_output.pp_peer),
             game_ctx: GameContext::new(setup_output.piece_map, player_in_turn),
         }
     }
@@ -81,18 +78,26 @@ async fn handle_move<CS: CommitmentScheme, T: Transport<CS>>(
         match cond {
             MoveLegalityCondition::CheckCanMove => match mv.acting_player {
                 Player::Local => {
-                    prove_friendly_piece_can_move(game_ctx, protocol, mv.origin).await?
+                    protocol
+                        .prove_friendly_piece_can_move(game_ctx, mv.origin)
+                        .await?
                 }
                 Player::Peer => {
-                    verify_enemy_piece_can_move(game_ctx, protocol, commit_ctx, mv.origin).await?
+                    protocol
+                        .verify_enemy_piece_can_move(game_ctx, commit_ctx, mv.origin)
+                        .await?
                 }
             },
             MoveLegalityCondition::CheckIsScout => match mv.acting_player {
                 Player::Local => {
-                    prove_friendly_piece_is_scout(game_ctx, protocol, mv.origin).await?
+                    protocol
+                        .prove_friendly_piece_is_scout(game_ctx, mv.origin)
+                        .await?
                 }
                 Player::Peer => {
-                    verify_enemy_piece_is_scout(game_ctx, protocol, commit_ctx, mv.origin).await?
+                    protocol
+                        .verify_enemy_piece_is_scout(game_ctx, commit_ctx, mv.origin)
+                        .await?
                 }
             },
         }
@@ -112,90 +117,6 @@ async fn handle_move<CS: CommitmentScheme, T: Transport<CS>>(
     Ok(())
 }
 
-async fn prove_friendly_piece_can_move<CS: CommitmentScheme, T: Transport<CS>>(
-    game_ctx: &mut GameContext<CS>,
-    protocol: &mut Protocol<CS, T>,
-    origin: Position,
-) -> Result<(), GameError> {
-    let friendly_piece = match game_ctx.pieces.get_mut(&origin) {
-        Some(Piece::Friendly(piece)) => Ok(piece),
-        Some(Piece::Enemy(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Local)),
-        None => Err(GameError::NoPieceAtOrigin),
-    }?;
-
-    protocol.open_move(friendly_piece).await?;
-    friendly_piece.move_com.reveal();
-
-    Ok(())
-}
-
-async fn verify_enemy_piece_can_move<CS: CommitmentScheme, T: Transport<CS>>(
-    game_ctx: &mut GameContext<CS>,
-    protocol: &mut Protocol<CS, T>,
-    commit_ctx: &CommitmentContext<CS>,
-    origin: Position,
-) -> Result<(), GameError> {
-    let enemy_piece = match game_ctx.pieces.get_mut(&origin) {
-        Some(Piece::Enemy(piece)) => Ok(piece),
-        Some(Piece::Friendly(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Peer)),
-        None => Err(GameError::NoPieceAtOrigin),
-    }?;
-
-    let can_move = protocol
-        .recv_move_opening(&commit_ctx.pp_peer, enemy_piece)
-        .await?;
-
-    enemy_piece.can_move = Some(can_move);
-
-    if !can_move {
-        return Err(GameError::CannotMoveUnmovablePiece(Player::Peer));
-    }
-
-    Ok(())
-}
-
-async fn prove_friendly_piece_is_scout<CS: CommitmentScheme, T: Transport<CS>>(
-    game_ctx: &mut GameContext<CS>,
-    protocol: &mut Protocol<CS, T>,
-    origin: Position,
-) -> Result<(), GameError> {
-    let friendly_piece = match game_ctx.pieces.get_mut(&origin) {
-        Some(Piece::Friendly(piece)) => Ok(piece),
-        Some(Piece::Enemy(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Local)),
-        None => Err(GameError::NoPieceAtOrigin),
-    }?;
-
-    protocol.open_rank(friendly_piece).await?;
-    friendly_piece.rank_com.reveal();
-
-    Ok(())
-}
-
-async fn verify_enemy_piece_is_scout<CS: CommitmentScheme, T: Transport<CS>>(
-    game_ctx: &mut GameContext<CS>,
-    protocol: &mut Protocol<CS, T>,
-    commit_ctx: &CommitmentContext<CS>,
-    origin: Position,
-) -> Result<(), GameError> {
-    let enemy_piece = match game_ctx.pieces.get_mut(&origin) {
-        Some(Piece::Enemy(piece)) => Ok(piece),
-        Some(Piece::Friendly(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Peer)),
-        None => Err(GameError::NoPieceAtOrigin),
-    }?;
-
-    let rank = protocol
-        .recv_rank_opening(&commit_ctx.pp_peer, enemy_piece)
-        .await?;
-
-    enemy_piece.rank = Some(rank);
-
-    if rank != Rank::Scout {
-        return Err(GameError::CannotMoveNonScoutMultipleSpaces(Player::Peer));
-    }
-
-    Ok(())
-}
-
 async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
     game_ctx: &mut GameContext<CS>,
     protocol: &mut Protocol<CS, T>,
@@ -210,7 +131,6 @@ async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
         }
 
         // The attacking player reveals the rank of the moved piece.
-        // TODO: let chain, requires 2024
         let origin_rank = if let Some(piece) = game_ctx.pieces.get_mut(&mv.origin) {
             if !piece.belongs_to(mv.acting_player) {
                 return Err(GameError::CannotMoveEnemyPiece(mv.acting_player));
@@ -229,7 +149,7 @@ async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
                     Some(rank) => rank,
                     None => {
                         let rank = protocol
-                            .recv_rank_opening(&commit_ctx.pp_peer, enemy_piece)
+                            .recv_rank_opening(commit_ctx.pp_peer(), enemy_piece)
                             .await?;
                         enemy_piece.rank = Some(rank);
                         rank
@@ -259,7 +179,7 @@ async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
                     Some(rank) => rank,
                     None => {
                         let rank = protocol
-                            .recv_rank_opening(&commit_ctx.pp_peer, enemy_piece)
+                            .recv_rank_opening(commit_ctx.pp_peer(), enemy_piece)
                             .await?;
                         enemy_piece.rank = Some(rank);
                         rank
@@ -295,14 +215,6 @@ async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
     Ok(())
 }
 
-/// Context for handling commitments.
-#[derive(Debug)]
-#[expect(dead_code)]
-pub struct CommitmentContext<CS: CommitmentScheme> {
-    pp_own: CS::PublicParameters,
-    pp_peer: CS::PublicParameters,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum GameError {
     #[error("Illegal move: {0}")]
@@ -332,7 +244,7 @@ mod tests {
     use crate::{
         model::{EnemyPiece, FriendlyPiece, Rank},
         testutils::{
-            enemy_piece, friendly_piece, make_setup_output, TestCommitmentValue, TestTransport,
+            TestCommitmentValue, TestTransport, enemy_piece, friendly_piece, make_setup_output,
         },
         transport::Message,
     };

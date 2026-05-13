@@ -2,7 +2,11 @@ use strum::IntoEnumIterator;
 
 use crate::{
     commit::CommitmentScheme,
-    model::{BattleOutcome, EnemyPiece, FriendlyPiece, Move, Player, Position, Rank},
+    game::GameError,
+    model::{
+        BattleOutcome, CommitmentContext, EnemyPiece, FriendlyPiece, GameContext, Move, Piece,
+        Player, Position, Rank,
+    },
     protocol::Protocol,
     transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
@@ -86,6 +90,90 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Rank::iter()
             .find(|rank| *rank as u32 == value)
             .ok_or(PlayError::InvalidRankCommitmentValue)
+    }
+
+    pub async fn prove_friendly_piece_can_move(
+        &mut self,
+        game_ctx: &mut GameContext<CS>,
+        origin: Position,
+    ) -> Result<(), GameError> {
+        let friendly_piece = match game_ctx.pieces.get_mut(&origin) {
+            Some(Piece::Friendly(piece)) => Ok(piece),
+            Some(Piece::Enemy(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Local)),
+            None => Err(GameError::NoPieceAtOrigin),
+        }?;
+
+        self.open_move(friendly_piece).await?;
+        friendly_piece.move_com.reveal();
+
+        Ok(())
+    }
+
+    pub async fn verify_enemy_piece_can_move(
+        &mut self,
+        game_ctx: &mut GameContext<CS>,
+        commit_ctx: &CommitmentContext<CS>,
+        origin: Position,
+    ) -> Result<(), GameError> {
+        let enemy_piece = match game_ctx.pieces.get_mut(&origin) {
+            Some(Piece::Enemy(piece)) => Ok(piece),
+            Some(Piece::Friendly(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Peer)),
+            None => Err(GameError::NoPieceAtOrigin),
+        }?;
+
+        let can_move = self
+            .recv_move_opening(commit_ctx.pp_peer(), enemy_piece)
+            .await?;
+
+        enemy_piece.can_move = Some(can_move);
+
+        if !can_move {
+            return Err(GameError::CannotMoveUnmovablePiece(Player::Peer));
+        }
+
+        Ok(())
+    }
+
+    pub async fn prove_friendly_piece_is_scout(
+        &mut self,
+        game_ctx: &mut GameContext<CS>,
+        origin: Position,
+    ) -> Result<(), GameError> {
+        let friendly_piece = match game_ctx.pieces.get_mut(&origin) {
+            Some(Piece::Friendly(piece)) => Ok(piece),
+            Some(Piece::Enemy(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Local)),
+            None => Err(GameError::NoPieceAtOrigin),
+        }?;
+
+        self.open_rank(friendly_piece).await?;
+        friendly_piece.rank_com.reveal();
+
+        Ok(())
+    }
+
+    pub async fn verify_enemy_piece_is_scout(
+        &mut self,
+        game_ctx: &mut GameContext<CS>,
+        commit_ctx: &CommitmentContext<CS>,
+        origin: Position,
+    ) -> Result<(), GameError> {
+        let enemy_piece = match game_ctx.pieces.get_mut(&origin) {
+            Some(Piece::Enemy(piece)) => Ok(piece),
+            Some(Piece::Friendly(_)) => Err(GameError::CannotMoveEnemyPiece(Player::Peer)),
+            None => Err(GameError::NoPieceAtOrigin),
+        }?;
+
+        let rank = self
+            .recv_rank_opening(commit_ctx.pp_peer(), enemy_piece)
+            .await?;
+
+        enemy_piece.rank = Some(rank);
+
+        if rank != Rank::Scout {
+            return Err(GameError::CannotMoveNonScoutMultipleSpaces(Player::Peer));
+        }
+
+        Ok(())
     }
 }
 

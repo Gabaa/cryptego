@@ -138,7 +138,7 @@ impl eframe::App for CryptegoApp {
                     }
                 });
             }
-            AppState::HostListening { ref listen_addr } => {
+            AppState::HostListening { listen_addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
                     match listen_addr {
                         None => {
@@ -316,7 +316,7 @@ mod debug_client {
         commit::{AdditiveCommitmentScheme, CommitmentScheme},
         game::GameEngine,
         model::{KnownCommitment, Piece, Position},
-        protocol::{setup::SetupOutput, Protocol},
+        protocol::{Protocol, setup::SetupOutput},
         transport::{Message, Transport, TransportRecvError, TransportSendError},
     };
     use serde::{Deserialize, Serialize};

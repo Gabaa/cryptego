@@ -4,10 +4,13 @@ use tracing::{debug, info};
 
 use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    model::{EnemyPiece, FriendlyPiece, KnownCommitment, Piece, Position, Rank},
+    model::{
+        CommitmentContext, EnemyPiece, FriendlyPiece, GameContext, KnownCommitment, Piece, Player,
+        Position, Rank,
+    },
     protocol::{
-        poscv::{ProofInput, VerifyInfo},
         Protocol,
+        poscv::{ProofInput, VerifyInfo},
     },
     transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
@@ -211,6 +214,21 @@ pub struct SetupOutput<CS: CommitmentScheme> {
     pub pp_peer: CS::PublicParameters,
     pub piece_map: HashMap<Position, Piece<CS>>,
     pub is_starting_player: bool,
+}
+
+impl<CS: CommitmentScheme> SetupOutput<CS> {
+    pub fn to_contexts(self) -> (GameContext<CS>, CommitmentContext<CS>) {
+        let player_in_turn = if self.is_starting_player {
+            Player::Local
+        } else {
+            Player::Peer
+        };
+
+        (
+            GameContext::new(self.piece_map, player_in_turn),
+            CommitmentContext::new(self.pp_own, self.pp_peer),
+        )
+    }
 }
 
 #[derive(thiserror::Error, Debug)]

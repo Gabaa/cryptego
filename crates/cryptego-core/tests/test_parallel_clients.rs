@@ -7,13 +7,13 @@ use cryptego_core::{
     game::{GameEngine, GameError},
     model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
     protocol::{
-        setup::{SetupError, SetupOutput},
         Protocol,
+        setup::{SetupError, SetupOutput},
     },
 };
 use tokio::time::timeout;
 
-use crate::common::{connection::LocalProtocolConnection, DEFAULT_PIECE_SETUP};
+use crate::common::{DEFAULT_PIECE_SETUP, connection::LocalProtocolConnection};
 
 async fn make_setup_task(
     transport: LocalProtocolConnection,
@@ -160,21 +160,24 @@ async fn game_works() {
             let mut protocol: Protocol<PedersenCommitment, LocalProtocolConnection> =
                 Protocol::new(conn1);
             let setup_output = protocol.setup(true, &DEFAULT_PIECE_SETUP).await?;
-            let mut game = GameEngine::new(protocol, setup_output);
+            let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
+            let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("1: Moving a captain one space.");
-            game.move_piece(Position(0, 3), Position(0, 4)).await?;
+            game.move_piece(&mut game_ctx, Position(0, 3), Position(0, 4))
+                .await?;
 
             eprintln!("1: Waiting for first peer move.");
-            game.wait_for_peer_move().await?;
+            game.wait_for_peer_move(&mut game_ctx).await?;
 
             eprintln!("1: Moving a scout several spaces.");
-            game.move_piece(Position(1, 3), Position(1, 5)).await?;
+            game.move_piece(&mut game_ctx, Position(1, 3), Position(1, 5))
+                .await?;
 
             eprintln!("1: Waiting for second peer move.");
-            game.wait_for_peer_move().await?;
+            game.wait_for_peer_move(&mut game_ctx).await?;
 
-            let piece = game.piece_at(Position(8, 3));
+            let piece = game_ctx.piece_at(Position(8, 3));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");
 
             Ok(game)
@@ -184,21 +187,24 @@ async fn game_works() {
             let mut protocol: Protocol<PedersenCommitment, LocalProtocolConnection> =
                 Protocol::new(conn2);
             let setup_output = protocol.setup(false, &DEFAULT_PIECE_SETUP).await?;
-            let mut game = GameEngine::new(protocol, setup_output);
+            let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
+            let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("2: Waiting for first peer move.");
-            game.wait_for_peer_move().await?;
+            game.wait_for_peer_move(&mut game_ctx).await?;
 
             eprintln!("2: Moving a captain.");
-            game.move_piece(Position(0, 6), Position(0, 5)).await?;
+            game.move_piece(&mut game_ctx, Position(0, 6), Position(0, 5))
+                .await?;
 
             eprintln!("2: Waiting for second peer move.");
-            game.wait_for_peer_move().await?;
+            game.wait_for_peer_move(&mut game_ctx).await?;
 
             eprintln!("2: Moving a scout several spaces and battling.");
-            game.move_piece(Position(8, 6), Position(8, 3)).await?;
+            game.move_piece(&mut game_ctx, Position(8, 6), Position(8, 3))
+                .await?;
 
-            let piece = game.piece_at(Position(8, 3));
+            let piece = game_ctx.piece_at(Position(8, 3));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");
 
             Ok(game)

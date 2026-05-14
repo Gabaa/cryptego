@@ -2,26 +2,23 @@ use std::hash::Hash;
 
 use cryptego_core::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    game::GameEngine,
-    model::Position,
-    transport::Transport,
+    model::{GameContext, Position},
 };
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
-use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
-use tokio::runtime::Builder;
+use egui_toast::Toasts;
 
-pub struct Board<'a, CS: CommitmentScheme, T: Transport<CS>> {
+pub struct Board<'a, CS: CommitmentScheme> {
     id: Id,
-    game_engine: &'a mut GameEngine<CS, T>,
+    game_ctx: &'a GameContext<CS>,
 }
 
-impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
-    pub fn new(id_source: impl Hash, game_engine: &'a mut GameEngine<CS, T>) -> Board<'a, CS, T> {
+impl<'a, CS: AdditiveCommitmentScheme> Board<'a, CS> {
+    pub fn new(id_source: impl Hash, game_ctx: &'a GameContext<CS>) -> Board<'a, CS> {
         Board {
             id: Id::new(id_source),
-            game_engine,
+            game_ctx,
         }
     }
 
@@ -49,7 +46,7 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
                         let (_, dropped_payload) = ui.dnd_drop_zone::<Position, _>(frame, |ui| {
                             ui.set_min_size(Vec2::splat(space_size));
 
-                            if let Some(piece) = self.game_engine.piece_at(position) {
+                            if let Some(piece) = self.game_ctx.piece_at(position) {
                                 ui.dnd_drag_source(
                                     self.id.with(("piece", position)),
                                     position,
@@ -72,20 +69,22 @@ impl<'a, CS: AdditiveCommitmentScheme, T: Transport<CS>> Board<'a, CS, T> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            let rt = Builder::new_current_thread().enable_all().build().unwrap();
+            todo!("send a command instead")
 
-            if let Err(err) =
-                rt.block_on(async { self.game_engine.move_piece(origin, destination).await })
-            {
-                toasts.add(Toast {
-                    text: err.to_string().into(),
-                    kind: ToastKind::Error,
-                    options: ToastOptions::default()
-                        .duration_in_seconds(5.0)
-                        .show_progress(true),
-                    ..Default::default()
-                });
-            }
+            // let rt = Builder::new_current_thread().enable_all().build().unwrap();
+
+            // if let Err(err) =
+            //     rt.block_on(async { self.game_ctx.move_piece(origin, destination).await })
+            // {
+            //     toasts.add(Toast {
+            //         text: err.to_string().into(),
+            //         kind: ToastKind::Error,
+            //         options: ToastOptions::default()
+            //             .duration_in_seconds(5.0)
+            //             .show_progress(true),
+            //         ..Default::default()
+            //     });
+            // }
         }
     }
 }

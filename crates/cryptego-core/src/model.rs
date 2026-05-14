@@ -30,6 +30,10 @@ impl<CS: CommitmentScheme> GameContext<CS> {
             pieces,
         }
     }
+
+    pub fn piece_at(&self, position: Position) -> Option<&Piece<CS>> {
+        self.pieces.get(&position)
+    }
 }
 
 /// Context for handling commitments.

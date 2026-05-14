@@ -2,21 +2,25 @@ mod networking;
 mod transport;
 mod widgets;
 
+use std::{ops::Deref, sync::Arc};
+
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    game::GameEngine,
-    model::Rank::{
-        self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
-        Sergeant, Spy,
+    model::{
+        GameContext,
+        Rank::{
+            self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
+            Sergeant, Spy,
+        },
     },
 };
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
+use tokio::sync::RwLock;
 use tracing::{debug, info};
 
 use crate::{
     networking::{Command, Event, NetworkThreadHandler},
-    transport::tcp::TcpTransport,
     widgets::Board,
 };
 
@@ -66,11 +70,11 @@ enum AppState {
     // Setup completed, ready for play.
     #[expect(dead_code)]
     Play {
-        game_engine: Box<GameEngine<PedersenCommitment, TcpTransport<PedersenCommitment>>>,
+        game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
     },
     #[cfg(feature = "debug_client")]
     Debug {
-        game_engine: GameEngine<debug_client::FakeCommit, debug_client::FakeTransport>,
+        game_ctx: GameContext<debug_client::FakeCommit>,
     },
 }
 
@@ -114,7 +118,7 @@ impl eframe::App for CryptegoApp {
                         #[cfg(feature = "debug_client")]
                         if ui.selectable_label(false, "Debug").clicked() {
                             self.state = AppState::Debug {
-                                game_engine: debug_client::make_game_engine(),
+                                game_ctx: debug_client::make_game_engine(),
                             };
                         }
 
@@ -234,15 +238,15 @@ impl eframe::App for CryptegoApp {
                     }
                 });
             }
-            AppState::Play { game_engine, .. } => {
+            AppState::Play { game_ctx, .. } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board", game_engine).show(ui, &mut toasts);
+                    Board::new("board", game_ctx.blocking_read().deref()).show(ui, &mut toasts);
                 });
             }
             #[cfg(feature = "debug_client")]
-            AppState::Debug { game_engine } => {
+            AppState::Debug { game_ctx } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_engine).show(ui, &mut toasts);
+                    Board::new("board_debug", game_ctx).show(ui, &mut toasts);
                 });
             }
         }
@@ -311,20 +315,16 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
 mod debug_client {
     use std::{collections::HashMap, ops::Add};
 
-    use async_trait::async_trait;
     use cryptego_core::{
         commit::{AdditiveCommitmentScheme, CommitmentScheme},
-        game::GameEngine,
-        model::{KnownCommitment, Piece, Position},
-        protocol::{Protocol, setup::SetupOutput},
-        transport::{Message, Transport, TransportRecvError, TransportSendError},
+        model::{GameContext, KnownCommitment, Piece, Player, Position},
     };
     use serde::{Deserialize, Serialize};
 
     use crate::DEFAULT_PIECE_SETUP;
 
-    pub fn make_game_engine() -> GameEngine<FakeCommit, FakeTransport> {
-        let mut piece_map = HashMap::new();
+    pub fn make_game_engine() -> GameContext<FakeCommit> {
+        let mut pieces = HashMap::new();
 
         for (i, rank) in DEFAULT_PIECE_SETUP.into_iter().enumerate() {
             let rank_value = rank as u32;
@@ -335,18 +335,10 @@ mod debug_client {
                 KnownCommitment::<FakeCommit>::new(Value(rank_value), (), rank_value),
             );
             let position = Position(i % 10, i / 10);
-            piece_map.insert(position, friendly_piece);
+            pieces.insert(position, friendly_piece);
         }
 
-        GameEngine::<FakeCommit, FakeTransport>::new(
-            Protocol::new(FakeTransport {}),
-            SetupOutput {
-                pp_own: (),
-                pp_peer: (),
-                piece_map,
-                is_starting_player: true,
-            },
-        )
+        GameContext::new(pieces, Player::Local)
     }
 
     #[derive(Default, Debug)]
@@ -444,19 +436,6 @@ mod debug_client {
     impl From<Value> for u32 {
         fn from(value: Value) -> Self {
             value.0
-        }
-    }
-
-    pub struct FakeTransport {}
-
-    #[async_trait]
-    impl<CS: CommitmentScheme> Transport<CS> for FakeTransport {
-        async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError> {
-            todo!()
-        }
-
-        async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
-            todo!()
         }
     }
 }

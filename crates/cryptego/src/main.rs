@@ -68,7 +68,6 @@ enum AppState {
     // Connected, ready for setup.
     Connected,
     // Setup completed, ready for play.
-    #[expect(dead_code)]
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
     },
@@ -281,20 +280,15 @@ impl eframe::App for CryptegoApp {
 
                     self.state = AppState::Connected;
                 }
-                AppState::Connected => {
-                    match event {
-                        Event::PeerDisconnected => {
-                            self.state = AppState::Initial;
-                        }
-                        Event::ReadyToPlay(_setup_output) => {
-                            // self.state = AppState::Play {
-                            //     game_engine: Box::new(GameEngine::new(setup_output)),
-                            // }
-                            todo!("Setup is done!");
-                        }
-                        _ => panic!("expected to be ready to play, was {event:?}"),
+                AppState::Connected => match event {
+                    Event::PeerDisconnected => {
+                        self.state = AppState::Initial;
                     }
-                }
+                    Event::ReadyToPlay(game_ctx) => {
+                        self.state = AppState::Play { game_ctx };
+                    }
+                    _ => panic!("expected to be ready to play, was {event:?}"),
+                },
                 AppState::Play { .. } => todo!(),
                 #[cfg(feature = "debug_client")]
                 AppState::Debug { .. } => todo!(),

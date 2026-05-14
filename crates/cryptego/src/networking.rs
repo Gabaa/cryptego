@@ -1,25 +1,26 @@
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    protocol::{
-        setup::{SetupError, SetupOutput},
-        Protocol,
-    },
+    model::GameContext,
+    protocol::{Protocol, setup::SetupError},
     transport::TransportRecvError,
 };
 use tokio::{
     net::{TcpListener, TcpStream},
     runtime::Builder,
     select,
-    sync::mpsc::{
-        self,
-        error::{SendError, TryRecvError},
+    sync::{
+        RwLock,
+        mpsc::{
+            self,
+            error::{SendError, TryRecvError},
+        },
     },
 };
 use tracing::{error, info};
 
-use crate::{transport::tcp::TcpTransport, DEFAULT_PIECE_SETUP};
+use crate::{DEFAULT_PIECE_SETUP, transport::tcp::TcpTransport};
 
 pub struct NetworkThreadHandler {
     tx_cmd: mpsc::Sender<Command>,
@@ -63,7 +64,7 @@ pub enum Event {
     Listening(SocketAddr),
     ConnectedToPeer(SocketAddr),
     PeerDisconnected,
-    ReadyToPlay(Box<SetupOutput<PedersenCommitment>>),
+    ReadyToPlay(Arc<RwLock<GameContext<PedersenCommitment>>>),
 }
 
 async fn networking_thread(
@@ -133,9 +134,9 @@ async fn networking_thread(
             }
         };
 
-        tx_event
-            .send(Event::ReadyToPlay(Box::new(setup_output)))
-            .await?;
+        let (game_ctx, _commit_ctx) = setup_output.to_contexts();
+        let game_ctx = Arc::new(RwLock::new(game_ctx));
+        tx_event.send(Event::ReadyToPlay(game_ctx.clone())).await?;
 
         select! {
             cmd = rx_cmd.recv() => {

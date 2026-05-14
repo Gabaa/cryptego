@@ -2,23 +2,31 @@ use std::hash::Hash;
 
 use cryptego_core::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    model::{GameContext, Position},
+    model::{GameContext, Move, Player, Position},
 };
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
 use egui_toast::Toasts;
 
-pub struct Board<'a, CS: CommitmentScheme> {
+use crate::networking::{Command, NetworkThreadHandler};
+
+pub struct Board<'a, 'b, CS: CommitmentScheme> {
     id: Id,
     game_ctx: &'a GameContext<CS>,
+    network_thread_handler: &'b mut NetworkThreadHandler,
 }
 
-impl<'a, CS: AdditiveCommitmentScheme> Board<'a, CS> {
-    pub fn new(id_source: impl Hash, game_ctx: &'a GameContext<CS>) -> Board<'a, CS> {
+impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
+    pub fn new(
+        id_source: impl Hash,
+        game_ctx: &'a GameContext<CS>,
+        network_thread_handler: &'b mut NetworkThreadHandler,
+    ) -> Board<'a, 'b, CS> {
         Board {
             id: Id::new(id_source),
             game_ctx,
+            network_thread_handler,
         }
     }
 
@@ -69,22 +77,18 @@ impl<'a, CS: AdditiveCommitmentScheme> Board<'a, CS> {
         });
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
-            todo!("send a command instead")
+            let mv = Move::new(origin, destination, Player::Local);
 
-            // let rt = Builder::new_current_thread().enable_all().build().unwrap();
+            let move_legality = mv.is_legal(self.game_ctx);
+            if move_legality.is_err() {
+                todo!("illegal move? (use toasts) {:?}", move_legality)
+            }
+            // TODO: handle conditions, or just leave that for the backend?
+            let move_legality = move_legality.unwrap();
 
-            // if let Err(err) =
-            //     rt.block_on(async { self.game_ctx.move_piece(origin, destination).await })
-            // {
-            //     toasts.add(Toast {
-            //         text: err.to_string().into(),
-            //         kind: ToastKind::Error,
-            //         options: ToastOptions::default()
-            //             .duration_in_seconds(5.0)
-            //             .show_progress(true),
-            //         ..Default::default()
-            //     });
-            // }
+            self.network_thread_handler
+                .push_command(Command::Move(mv))
+                .unwrap();
         }
     }
 }

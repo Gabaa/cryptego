@@ -2,7 +2,7 @@ use std::{net::SocketAddr, sync::Arc};
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    model::GameContext,
+    model::{GameContext, Move},
     protocol::{Protocol, setup::SetupError},
     transport::TransportRecvError,
 };
@@ -57,6 +57,7 @@ pub enum Command {
     StartListening,
     Connect(String),
     Setup,
+    Move(Move),
 }
 
 #[derive(Debug)]

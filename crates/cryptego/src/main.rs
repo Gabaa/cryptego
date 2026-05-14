@@ -239,13 +239,19 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Play { game_ctx, .. } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board", game_ctx.blocking_read().deref()).show(ui, &mut toasts);
+                    Board::new(
+                        "board",
+                        game_ctx.blocking_read().deref(),
+                        &mut self.network_thread_handler,
+                    )
+                    .show(ui, &mut toasts);
                 });
             }
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_ctx } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_ctx).show(ui, &mut toasts);
+                    Board::new("board_debug", game_ctx, &mut self.network_thread_handler)
+                        .show(ui, &mut toasts);
                 });
             }
         }

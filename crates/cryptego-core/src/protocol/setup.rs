@@ -45,6 +45,8 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             piece_map.insert(index_to_position(i, !is_starting_player), piece);
         }
 
+        info!("Setup complete!");
+
         Ok(SetupOutput {
             pp_own,
             pp_peer,

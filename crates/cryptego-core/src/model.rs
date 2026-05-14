@@ -75,6 +75,7 @@ impl Add<(usize, usize)> for Position {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
 pub struct Move {
     pub origin: Position,
     pub destination: Position,
@@ -192,6 +193,7 @@ pub enum Rank {
     Scout = 3,
     Miner = 4,
     Sergeant = 5,
+    #[strum(to_string = "Lieut.")]
     Lieutenant = 6,
     Captain = 7,
     Major = 8,

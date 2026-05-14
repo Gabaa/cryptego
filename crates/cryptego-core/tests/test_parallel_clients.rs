@@ -5,7 +5,7 @@ use std::time::Duration;
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
     game::{GameEngine, GameError},
-    model::{EnemyPiece, FriendlyPiece, Piece, Position, Rank},
+    model::{EnemyPiece, FriendlyPiece, Move, Piece, Player, Position, Rank},
     protocol::{
         Protocol,
         setup::{SetupError, SetupOutput},
@@ -164,18 +164,26 @@ async fn game_works() {
             let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("1: Moving a captain one space.");
-            game.move_piece(&mut game_ctx, Position(0, 3), Position(0, 4))
-                .await?;
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 3), Position(0, 4), Player::Local),
+            )
+            .await?;
 
             eprintln!("1: Waiting for first peer move.");
-            game.wait_for_peer_move(&mut game_ctx).await?;
+            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Moving a scout several spaces.");
-            game.move_piece(&mut game_ctx, Position(1, 3), Position(1, 5))
-                .await?;
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(1, 3), Position(1, 5), Player::Local),
+            )
+            .await?;
 
             eprintln!("1: Waiting for second peer move.");
-            game.wait_for_peer_move(&mut game_ctx).await?;
+            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            game.move_piece(&mut game_ctx, mv).await?;
 
             let piece = game_ctx.piece_at(Position(8, 3));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");
@@ -191,18 +199,26 @@ async fn game_works() {
             let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("2: Waiting for first peer move.");
-            game.wait_for_peer_move(&mut game_ctx).await?;
+            let mv = game.wait_for_peer_move(&mut game_ctx).await?;
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a captain.");
-            game.move_piece(&mut game_ctx, Position(0, 6), Position(0, 5))
-                .await?;
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 6), Position(0, 5), Player::Local),
+            )
+            .await?;
 
             eprintln!("2: Waiting for second peer move.");
-            game.wait_for_peer_move(&mut game_ctx).await?;
+            let mv = game.wait_for_peer_move(&mut game_ctx).await?;
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a scout several spaces and battling.");
-            game.move_piece(&mut game_ctx, Position(8, 6), Position(8, 3))
-                .await?;
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(8, 6), Position(8, 3), Player::Local),
+            )
+            .await?;
 
             let piece = game_ctx.piece_at(Position(8, 3));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");

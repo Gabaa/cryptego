@@ -2,7 +2,7 @@ mod networking;
 mod transport;
 mod widgets;
 
-use std::{ops::Deref, sync::Arc};
+use std::{collections::VecDeque, sync::Arc};
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
@@ -27,6 +27,8 @@ use crate::{
 fn main() -> anyhow::Result<()> {
     let subscriber = tracing_subscriber::FmtSubscriber::new();
     tracing::subscriber::set_global_default(subscriber)?;
+
+    info!("Starting application!");
 
     // TODO: add stats behind an Arc<RwLock<Stats>>.
 
@@ -70,6 +72,7 @@ enum AppState {
     // Setup completed, ready for play.
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
+        pending_toasts: VecDeque<Toast>,
     },
     #[cfg(feature = "debug_client")]
     Debug {
@@ -175,22 +178,6 @@ impl eframe::App for CryptegoApp {
                 if let Some(state) = response.inner {
                     self.state = state;
                 }
-
-                // match listener.accept() {
-                //     Ok((stream, _addr)) => {
-                //         stream.set_nonblocking(false).unwrap();
-                //         let transport = TcpTransport::new(stream).unwrap();
-                //         self.state = AppState::Connected {
-                //             protocol: Protocol::new(transport),
-                //             starting_player: true,
-                //         };
-                //     }
-                //     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                //         // TODO: do not unwrap
-                //         let addr = listener.local_addr().unwrap();
-                //     }
-                //     Err(e) => panic!("io error: {e}"),
-                // };
             }
             AppState::Join { addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -237,21 +224,23 @@ impl eframe::App for CryptegoApp {
                     }
                 });
             }
-            AppState::Play { game_ctx, .. } => {
+            AppState::Play {
+                game_ctx,
+                pending_toasts,
+            } => {
+                let game_ctx = game_ctx.blocking_read();
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new(
-                        "board",
-                        game_ctx.blocking_read().deref(),
-                        &mut self.network_thread_handler,
-                    )
-                    .show(ui, &mut toasts);
+                    Board::new("board", &game_ctx, &mut self.network_thread_handler).show(ui);
                 });
+
+                while let Some(toast) = pending_toasts.pop_front() {
+                    toasts.add(toast);
+                }
             }
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_ctx } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_ctx, &mut self.network_thread_handler)
-                        .show(ui, &mut toasts);
+                    Board::new("board_debug", game_ctx, &mut self.network_thread_handler).show(ui);
                 });
             }
         }
@@ -291,11 +280,25 @@ impl eframe::App for CryptegoApp {
                         self.state = AppState::Initial;
                     }
                     Event::ReadyToPlay(game_ctx) => {
-                        self.state = AppState::Play { game_ctx };
+                        self.state = AppState::Play {
+                            game_ctx,
+                            pending_toasts: VecDeque::new(),
+                        };
                     }
                     _ => panic!("expected to be ready to play, was {event:?}"),
                 },
-                AppState::Play { .. } => todo!(),
+                AppState::Play { pending_toasts, .. } => match event {
+                    Event::PeerDisconnected => todo!(),
+                    Event::InvalidMove(game_error) => pending_toasts.push_back(Toast {
+                        kind: ToastKind::Warning,
+                        text: game_error.to_string().into(),
+                        options: ToastOptions::default()
+                            .duration_in_seconds(2.0)
+                            .show_progress(true),
+                        ..Default::default()
+                    }),
+                    _ => todo!(),
+                },
                 #[cfg(feature = "debug_client")]
                 AppState::Debug { .. } => todo!(),
             }

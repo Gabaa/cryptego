@@ -1,5 +1,7 @@
 //! Game state and logic.
 
+use tracing::{debug, info};
+
 use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{
@@ -29,29 +31,24 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         }
     }
 
+    /// Perform the given move.
     pub async fn move_piece(
         &mut self,
         ctx: &mut GameContext<CS>,
-        origin: Position,
-        destination: Position,
+        mv: Move,
     ) -> Result<(), GameError> {
-        let mv = Move::new(origin, destination, Player::Local);
-        let _ = mv.is_legal(ctx)?;
-        self.protocol.perform_move(origin, destination).await?;
+        info!("Moving a piece for {}", mv.acting_player);
         handle_move(ctx, &mut self.protocol, &self.commit_ctx, mv).await
     }
 
-    /// Check if the peer has made a move.
-    ///
-    /// Returns `Ok(())` if the peer has made a move and it has been successfully processed in this
-    /// call, and returns `Err(..)` otherwise.
-    pub async fn wait_for_peer_move(&mut self, ctx: &mut GameContext<CS>) -> Result<(), GameError> {
+    /// Receive a move from the peer.
+    pub async fn wait_for_peer_move(&mut self, ctx: &GameContext<CS>) -> Result<Move, GameError> {
+        info!("Waiting for peer to send a move.");
         if ctx.player_in_turn != Player::Peer {
             return Err(GameError::NotInTurn(Player::Peer));
         }
 
-        let mv = self.protocol.receive_move().await?;
-        handle_move(ctx, &mut self.protocol, &self.commit_ctx, mv).await
+        Ok(self.protocol.receive_move().await?)
     }
 }
 
@@ -61,7 +58,13 @@ async fn handle_move<CS: CommitmentScheme, T: Transport<CS>>(
     commit_ctx: &CommitmentContext<CS>,
     mv: Move,
 ) -> Result<(), GameError> {
+    debug!("Checking move legality.");
     let conditions = mv.is_legal(game_ctx)?;
+
+    if let Player::Local = mv.acting_player {
+        debug!("Sending move to peer.");
+        protocol.perform_move(mv.origin, mv.destination).await?;
+    }
 
     for cond in conditions {
         match cond {
@@ -268,10 +271,9 @@ mod tests {
             }),
             commit_ctx,
         );
+        let mv = Move::new(Position(0, 0), Position(1, 0), Player::Local);
         assert!(matches!(
-            game_state
-                .move_piece(&mut game_ctx, Position(0, 0), Position(1, 0))
-                .await,
+            game_state.move_piece(&mut game_ctx, mv).await,
             Err(GameError::IllegalMove(MoveLegalityError::NotInTurn(
                 Player::Local
             )))
@@ -299,7 +301,10 @@ mod tests {
 
         assert!(matches!(
             game_state
-                .move_piece(&mut game_ctx, Position(0, 0), Position(1, 0))
+                .move_piece(
+                    &mut game_ctx,
+                    Move::new(Position(0, 0), Position(1, 0), Player::Local)
+                )
                 .await,
             Ok(())
         ));
@@ -336,7 +341,10 @@ mod tests {
 
         assert!(matches!(
             game_state
-                .move_piece(&mut game_ctx, Position(2, 0), Position(3, 0))
+                .move_piece(
+                    &mut game_ctx,
+                    Move::new(Position(2, 0), Position(3, 0), Player::Local)
+                )
                 .await,
             Err(GameError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
@@ -367,7 +375,10 @@ mod tests {
 
         assert!(matches!(
             game_state
-                .move_piece(&mut game_ctx, Position(9, 0), Position(8, 0))
+                .move_piece(
+                    &mut game_ctx,
+                    Move::new(Position(9, 0), Position(8, 0), Player::Local)
+                )
                 .await,
             Err(GameError::IllegalMove(
                 MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
@@ -395,7 +406,7 @@ mod tests {
         );
         let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
         let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game_state = GameEngine::new(
+        let mut game = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: message_queue.clone(),
             }),
@@ -411,12 +422,8 @@ mod tests {
                 queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
             }
 
-            let peer_move_result = game_state.wait_for_peer_move(&mut game_ctx).await;
-            assert!(
-                matches!(peer_move_result, Ok(())),
-                "expected successful peer move but got: {:?}",
-                peer_move_result
-            );
+            let mv = game.wait_for_peer_move(&game_ctx).await.unwrap();
+            game.move_piece(&mut game_ctx, mv).await.unwrap();
 
             assert!(game_ctx.piece_at(Position(9, 0)).is_none());
             assert!(matches!(
@@ -440,7 +447,7 @@ mod tests {
             ],
             true,
         );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
+        let (game_ctx, commit_ctx) = setup_output.to_contexts();
         let mut game_state = GameEngine::new(
             Protocol::new(TestTransport {
                 message_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -449,7 +456,7 @@ mod tests {
         );
 
         assert!(matches!(
-            game_state.wait_for_peer_move(&mut game_ctx).await,
+            game_state.wait_for_peer_move(&game_ctx).await,
             Err(GameError::NotInTurn(Player::Peer))
         ));
     }
@@ -488,7 +495,10 @@ mod tests {
 
         timeout(
             Duration::from_secs(10),
-            game.move_piece(&mut game_ctx, Position(0, 0), Position(9, 0)),
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 0), Position(9, 0), Player::Local),
+            ),
         )
         .await
         .unwrap()
@@ -539,13 +549,11 @@ mod tests {
             ));
         }
 
-        timeout(
-            Duration::from_secs(10),
-            game.wait_for_peer_move(&mut game_ctx),
-        )
-        .await
-        .unwrap()
-        .unwrap();
+        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
+            .await
+            .unwrap()
+            .unwrap();
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
 
         let piece = game_ctx.piece_at(Position(0, 0));
         assert!(
@@ -594,13 +602,11 @@ mod tests {
             queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
         }
 
-        timeout(
-            Duration::from_secs(10),
-            game.wait_for_peer_move(&mut game_ctx),
-        )
-        .await
-        .unwrap()
-        .unwrap();
+        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
+            .await
+            .unwrap()
+            .unwrap();
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
 
         assert!(matches!(
             game_ctx.piece_at(Position(8, 2)),
@@ -642,7 +648,10 @@ mod tests {
         ));
 
         let error = game
-            .move_piece(&mut game_ctx, Position(0, 2), Position(4, 2))
+            .move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 2), Position(4, 2), Player::Local),
+            )
             .await
             .unwrap_err();
         assert!(matches!(
@@ -660,7 +669,10 @@ mod tests {
 
         // Try to move completely over lake.
         let error = game
-            .move_piece(&mut game_ctx, Position(0, 2), Position(6, 2))
+            .move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 2), Position(6, 2), Player::Local),
+            )
             .await
             .unwrap_err();
         assert!(matches!(

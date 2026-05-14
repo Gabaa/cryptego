@@ -30,7 +30,7 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, toasts: &mut Toasts) {
+    pub fn show(&mut self, ui: &mut Ui) {
         const CELL_SPACING: f32 = 4.0;
         ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING);
         const FRAME_PADDING: f32 = 0.0;
@@ -78,14 +78,6 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
             let mv = Move::new(origin, destination, Player::Local);
-
-            let move_legality = mv.is_legal(self.game_ctx);
-            if move_legality.is_err() {
-                todo!("illegal move? (use toasts) {:?}", move_legality)
-            }
-            // TODO: handle conditions, or just leave that for the backend?
-            let move_legality = move_legality.unwrap();
-
             self.network_thread_handler
                 .push_command(Command::Move(mv))
                 .unwrap();

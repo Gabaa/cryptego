@@ -2,14 +2,14 @@ use std::{net::SocketAddr, sync::Arc};
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    model::{GameContext, Move},
+    game::{GameEngine, GameError},
+    model::{GameContext, Move, Player},
     protocol::{Protocol, setup::SetupError},
     transport::TransportRecvError,
 };
 use tokio::{
     net::{TcpListener, TcpStream},
     runtime::Builder,
-    select,
     sync::{
         RwLock,
         mpsc::{
@@ -18,7 +18,7 @@ use tokio::{
         },
     },
 };
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::{DEFAULT_PIECE_SETUP, transport::tcp::TcpTransport};
 
@@ -66,6 +66,7 @@ pub enum Event {
     ConnectedToPeer(SocketAddr),
     PeerDisconnected,
     ReadyToPlay(Arc<RwLock<GameContext<PedersenCommitment>>>),
+    InvalidMove(GameError),
 }
 
 async fn networking_thread(
@@ -135,15 +136,44 @@ async fn networking_thread(
             }
         };
 
-        let (game_ctx, _commit_ctx) = setup_output.to_contexts();
+        let (game_ctx, commit_ctx) = setup_output.to_contexts();
         let game_ctx = Arc::new(RwLock::new(game_ctx));
         tx_event.send(Event::ReadyToPlay(game_ctx.clone())).await?;
 
-        select! {
-            cmd = rx_cmd.recv() => {
-                todo!("{cmd:?}")
-            }
+        let mut game = GameEngine::new(protocol, commit_ctx);
 
-        };
+        loop {
+            let ctx = game_ctx.read().await;
+            let player_in_turn = ctx.player_in_turn;
+            drop(ctx);
+
+            match player_in_turn {
+                Player::Local => match rx_cmd.recv().await {
+                    Some(Command::Move(mv)) => {
+                        info!("Player made a move.");
+                        let mut ctx = game_ctx.write().await;
+                        if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                            warn!("Move failed. {err}");
+                            tx_event.send(Event::InvalidMove(err)).await?;
+                        };
+                    }
+                    _ => todo!("expected move"),
+                },
+                Player::Peer => {
+                    info!("Waiting for peer to move.");
+                    let ctx = game_ctx.read().await;
+                    let mv = game.wait_for_peer_move(&ctx).await?;
+                    drop(ctx);
+
+                    let mut ctx = game_ctx.write().await;
+                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                        warn!("Peer move failed. {err}");
+                        tx_event.send(Event::InvalidMove(err)).await?;
+                    }
+
+                    info!("Peer move success!")
+                }
+            }
+        }
     }
 }

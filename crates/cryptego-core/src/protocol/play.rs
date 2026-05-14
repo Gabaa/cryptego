@@ -1,4 +1,5 @@
 use strum::IntoEnumIterator;
+use tracing::info_span;
 
 use crate::{
     commit::CommitmentScheme,
@@ -17,6 +18,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         origin: Position,
         destination: Position,
     ) -> Result<(), PlayError> {
+        info_span!("Sending move");
         self.transport
             .send(Message::Move(origin, destination))
             .await?;
@@ -25,6 +27,7 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
     }
 
     pub async fn receive_move(&mut self) -> Result<Move, PlayError> {
+        info_span!("Receiving move");
         let (origin, destination) = match self.transport.recv().await {
             Ok(Message::Move(origin, destination)) => (origin, destination),
             Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),

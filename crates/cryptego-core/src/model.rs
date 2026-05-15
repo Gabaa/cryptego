@@ -6,14 +6,14 @@ use strum::{Display, EnumIter};
 use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
 const LAKE_POSITIONS: [Position; 8] = [
-    Position(4, 2),
-    Position(5, 2),
-    Position(4, 3),
-    Position(5, 3),
-    Position(4, 6),
-    Position(5, 6),
-    Position(4, 7),
-    Position(5, 7),
+    Position(2, 4),
+    Position(2, 5),
+    Position(3, 4),
+    Position(3, 5),
+    Position(6, 4),
+    Position(6, 5),
+    Position(7, 4),
+    Position(7, 5),
 ];
 
 /// Current game state.
@@ -196,9 +196,9 @@ pub enum MoveLegalityError {
     MustMovePiece,
     #[error("Cannot move diagonally")]
     CannotMoveDiagonally,
-    #[error("Cannot move into lake")]
+    #[error("Cannot move into the lake.")]
     CannotMoveIntoLake,
-    #[error("Only scouts can move more than one space.")]
+    #[error("Only a Scout can move more than one space.")]
     CannotMoveNonScoutMultipleSpaces,
 }
 

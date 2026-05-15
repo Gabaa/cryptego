@@ -96,7 +96,7 @@ impl Move {
         ctx: &GameContext<CS>,
     ) -> Result<Vec<MoveLegalityCondition>, MoveLegalityError> {
         if self.acting_player != ctx.player_in_turn {
-            return Err(MoveLegalityError::NotInTurn(self.acting_player));
+            return Err(MoveLegalityError::NotInTurn);
         }
 
         let piece_at_origin = ctx
@@ -105,7 +105,7 @@ impl Move {
             .ok_or(MoveLegalityError::NoPieceAtOrigin)?;
 
         if !piece_at_origin.belongs_to(self.acting_player) {
-            return Err(MoveLegalityError::CannotMoveEnemyPiece(self.acting_player));
+            return Err(MoveLegalityError::CannotMoveEnemyPiece);
         }
 
         // TODO store opened values in piece, use to give more specific answers
@@ -182,19 +182,19 @@ pub enum MoveLegalityCondition {
 
 #[derive(Debug, thiserror::Error)]
 pub enum MoveLegalityError {
-    #[error("Player {0} is not in turn")]
-    NotInTurn(Player),
-    #[error("Player {0} tried to move their opponent's piece")]
-    CannotMoveEnemyPiece(Player),
-    #[error("no piece at origin")]
+    #[error("Cannot move out of turn.")]
+    NotInTurn,
+    #[error("Cannot move opponent's pieces.")]
+    CannotMoveEnemyPiece,
+    #[error("No piece is present at the move's origin.")]
     NoPieceAtOrigin,
-    #[error("cannot move into own piece: player {0}")]
-    CannotMoveIntoOwnPiece(Player),
-    #[error("piece not allowed to move")]
+    #[error("Cannot move into own pieces.")]
+    CannotMoveIntoOwnPiece,
+    #[error("The piece cannot be moved.")]
     CannotMoveUnmovablePiece,
-    #[error("Must move piece")]
+    #[error("A move must be to a different square.")]
     MustMovePiece,
-    #[error("Cannot move diagonally")]
+    #[error("Pieces cannot move diagonally.")]
     CannotMoveDiagonally,
     #[error("Cannot move into the lake.")]
     CannotMoveIntoLake,

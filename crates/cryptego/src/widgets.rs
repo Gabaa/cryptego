@@ -2,7 +2,7 @@ use std::hash::Hash;
 
 use cryptego_core::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    model::{GameContext, Move, Player, Position},
+    model::{self, GameContext, Move, Player, Position},
 };
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
@@ -84,23 +84,31 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
 
 pub struct Piece {
     rank: String,
+    color: Color32,
     position: Position,
 }
 
 impl Piece {
-    fn from_model<CS: CommitmentScheme>(
-        p: &cryptego_core::model::Piece<CS>,
-        position: Position,
-    ) -> Piece {
+    fn from_model<CS: CommitmentScheme>(p: &model::Piece<CS>, position: Position) -> Piece {
         match p {
-            cryptego_core::model::Piece::Friendly(friendly_piece) => Piece {
+            model::Piece::Friendly(friendly_piece) => Piece {
                 rank: friendly_piece.rank.to_string(),
+                color: Color32::BLUE,
                 position,
             },
-            cryptego_core::model::Piece::Enemy(_enemy_piece) => Piece {
-                rank: "?".to_string(),
-                position,
-            },
+            model::Piece::Enemy(enemy_piece) => {
+                let rank = if let Some(rank) = enemy_piece.rank {
+                    rank.to_string()
+                } else {
+                    "?".to_string()
+                };
+
+                Piece {
+                    rank,
+                    color: Color32::RED,
+                    position,
+                }
+            }
         }
     }
 }
@@ -113,7 +121,7 @@ impl Widget for Piece {
         painter.rect(
             rect,
             5.0,
-            Color32::BLACK,
+            self.color,
             (1.0, ui.visuals().text_color()),
             StrokeKind::Inside,
         );

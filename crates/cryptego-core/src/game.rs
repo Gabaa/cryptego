@@ -281,19 +281,17 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             false,
         );
 
-        let mv = Move::new(Position(0, 0), Position(1, 0), Player::Local);
+        let mv = Move::new(Position(0, 0), Position(0, 1), Player::Local);
         assert!(matches!(
             game.move_piece(&mut game_ctx, mv).await,
-            Err(GameError::IllegalMove(MoveLegalityError::NotInTurn(
-                Player::Local
-            )))
+            Err(GameError::IllegalMove(MoveLegalityError::NotInTurn))
         ));
     }
 
@@ -302,9 +300,9 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             true,
         );
@@ -312,7 +310,7 @@ mod tests {
         assert!(matches!(
             game.move_piece(
                 &mut game_ctx,
-                Move::new(Position(0, 0), Position(1, 0), Player::Local)
+                Move::new(Position(0, 0), Position(0, 1), Player::Local)
             )
             .await,
             Ok(())
@@ -320,7 +318,7 @@ mod tests {
 
         assert!(game_ctx.piece_at(Position(0, 0)).is_none());
         assert!(matches!(
-            game_ctx.piece_at(Position(1, 0)),
+            game_ctx.piece_at(Position(0, 1)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Major,
                 ..
@@ -334,9 +332,9 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             true,
         );
@@ -344,14 +342,14 @@ mod tests {
         assert!(matches!(
             game.move_piece(
                 &mut game_ctx,
-                Move::new(Position(2, 0), Position(3, 0), Player::Local)
+                Move::new(Position(0, 2), Position(0, 3), Player::Local)
             )
             .await,
             Err(GameError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
 
-        assert!(game_ctx.piece_at(Position(2, 0)).is_none());
-        assert!(game_ctx.piece_at(Position(3, 0)).is_none());
+        assert!(game_ctx.piece_at(Position(0, 2)).is_none());
+        assert!(game_ctx.piece_at(Position(0, 3)).is_none());
         assert_eq!(game_ctx.player_in_turn, Player::Local);
     }
 
@@ -360,9 +358,9 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             true,
         );
@@ -370,19 +368,19 @@ mod tests {
         assert!(matches!(
             game.move_piece(
                 &mut game_ctx,
-                Move::new(Position(9, 0), Position(8, 0), Player::Local)
+                Move::new(Position(0, 9), Position(0, 8), Player::Local)
             )
             .await,
             Err(GameError::IllegalMove(
-                MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
+                MoveLegalityError::CannotMoveEnemyPiece
             ))
         ));
 
         assert!(matches!(
-            game_ctx.piece_at(Position(9, 0)),
+            game_ctx.piece_at(Position(0, 9)),
             Some(Piece::Enemy(EnemyPiece { .. }))
         ));
-        assert!(game_ctx.piece_at(Position(8, 0)).is_none());
+        assert!(game_ctx.piece_at(Position(0, 8)).is_none());
         assert_eq!(game_ctx.player_in_turn, Player::Local);
     }
 
@@ -391,9 +389,9 @@ mod tests {
         let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             false,
         );
@@ -403,16 +401,16 @@ mod tests {
         timeout(Duration::from_secs(5), async {
             {
                 let mut queue = message_queue.lock().await;
-                queue.push_back(Message::Move(Position(9, 0), Position(8, 0)));
+                queue.push_back(Message::Move(Position(0, 9), Position(0, 8)));
                 queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
             }
 
             let mv = game.wait_for_peer_move(&game_ctx).await.unwrap();
             game.move_piece(&mut game_ctx, mv).await.unwrap();
 
-            assert!(game_ctx.piece_at(Position(9, 0)).is_none());
+            assert!(game_ctx.piece_at(Position(0, 9)).is_none());
             assert!(matches!(
-                game_ctx.piece_at(Position(8, 0)),
+                game_ctx.piece_at(Position(0, 8)),
                 Some(Piece::Enemy(EnemyPiece { .. }))
             ));
             assert_eq!(game_ctx.player_in_turn, Player::Local);
@@ -426,9 +424,9 @@ mod tests {
         let (game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             true,
         );
@@ -444,17 +442,17 @@ mod tests {
         let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Scout)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(0, 2), friendly_piece(Rank::Major)),
-                (Position(9, 0), enemy_piece(Rank::Marshall)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-                (Position(9, 2), enemy_piece(Rank::Major)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(2, 0), friendly_piece(Rank::Major)),
+                (Position(0, 9), enemy_piece(Rank::Marshall)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+                (Position(2, 9), enemy_piece(Rank::Major)),
             ],
             true,
         );
 
         assert!(matches!(
-            game_ctx.piece_at(Position(9, 0)),
+            game_ctx.piece_at(Position(0, 9)),
             Some(Piece::Enemy(EnemyPiece { rank: None, .. }))
         ));
 
@@ -467,7 +465,7 @@ mod tests {
             Duration::from_secs(10),
             game.move_piece(
                 &mut game_ctx,
-                Move::new(Position(0, 0), Position(9, 0), Player::Local),
+                Move::new(Position(0, 0), Position(0, 9), Player::Local),
             ),
         )
         .await
@@ -475,7 +473,7 @@ mod tests {
         .unwrap();
 
         assert!(matches!(
-            game_ctx.piece_at(Position(9, 0)),
+            game_ctx.piece_at(Position(0, 9)),
             Some(Piece::Enemy(EnemyPiece {
                 rank: Some(Rank::Marshall),
                 ..
@@ -488,22 +486,22 @@ mod tests {
         let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Spy)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(0, 2), friendly_piece(Rank::Major)),
-                (Position(9, 0), enemy_piece(Rank::Scout)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(2, 0), friendly_piece(Rank::Major)),
+                (Position(0, 9), enemy_piece(Rank::Scout)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             false,
         );
 
         assert!(matches!(
-            game_ctx.piece_at(Position(9, 0)),
+            game_ctx.piece_at(Position(0, 9)),
             Some(Piece::Enemy(EnemyPiece { rank: None, .. }))
         ));
 
         {
             let mut queue = message_queue.lock().await;
-            queue.push_back(Message::Move(Position(9, 0), Position(0, 0)));
+            queue.push_back(Message::Move(Position(0, 9), Position(0, 0)));
             queue.push_back(Message::Opening(TestCommitmentValue(true as u32), ()));
             queue.push_back(Message::Opening(
                 TestCommitmentValue(Rank::Scout as u32),
@@ -536,23 +534,23 @@ mod tests {
         let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(0, 2), friendly_piece(Rank::Scout)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-                (Position(9, 2), enemy_piece(Rank::Marshall)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(2, 0), friendly_piece(Rank::Scout)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+                (Position(2, 9), enemy_piece(Rank::Marshall)),
             ],
             false,
         );
 
         assert!(matches!(
-            game_ctx.piece_at(Position(9, 2)),
+            game_ctx.piece_at(Position(2, 9)),
             Some(Piece::Enemy(EnemyPiece { can_move: None, .. }))
         ));
 
         {
             let mut queue = message_queue.lock().await;
-            queue.push_back(Message::Move(Position(9, 2), Position(8, 2)));
+            queue.push_back(Message::Move(Position(2, 9), Position(2, 8)));
             queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
         }
 
@@ -563,7 +561,7 @@ mod tests {
         game.move_piece(&mut game_ctx, mv).await.unwrap();
 
         assert!(matches!(
-            game_ctx.piece_at(Position(8, 2)),
+            game_ctx.piece_at(Position(2, 8)),
             Some(Piece::Enemy(EnemyPiece {
                 can_move: Some(true),
                 ..
@@ -576,17 +574,17 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(0, 2), friendly_piece(Rank::Scout)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
-                (Position(9, 2), enemy_piece(Rank::Marshall)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(2, 0), friendly_piece(Rank::Scout)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+                (Position(2, 9), enemy_piece(Rank::Marshall)),
             ],
             true,
         );
 
         assert!(matches!(
-            game_ctx.piece_at(Position(0, 2)),
+            game_ctx.piece_at(Position(2, 0)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..
@@ -596,7 +594,7 @@ mod tests {
         let error = game
             .move_piece(
                 &mut game_ctx,
-                Move::new(Position(0, 2), Position(4, 2), Player::Local),
+                Move::new(Position(2, 0), Position(2, 4), Player::Local),
             )
             .await
             .unwrap_err();
@@ -606,7 +604,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_ctx.piece_at(Position(0, 2)),
+            game_ctx.piece_at(Position(2, 0)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..
@@ -617,7 +615,7 @@ mod tests {
         let error = game
             .move_piece(
                 &mut game_ctx,
-                Move::new(Position(0, 2), Position(6, 2), Player::Local),
+                Move::new(Position(2, 0), Position(2, 6), Player::Local),
             )
             .await
             .unwrap_err();
@@ -627,7 +625,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_ctx.piece_at(Position(0, 2)),
+            game_ctx.piece_at(Position(2, 0)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..
@@ -640,14 +638,14 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(0, 1), friendly_piece(Rank::Flag)),
-                (Position(9, 0), enemy_piece(Rank::Major)),
-                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
             ],
             true,
         );
 
-        let mv = Move::new(Position(0, 0), Position(2, 0), Player::Local);
+        let mv = Move::new(Position(0, 0), Position(0, 2), Player::Local);
         let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
         assert!(matches!(
             err,

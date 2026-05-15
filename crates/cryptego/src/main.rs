@@ -245,6 +245,8 @@ impl eframe::App for CryptegoApp {
         }
 
         toasts.show(ui);
+
+        ui.request_repaint();
     }
 
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {

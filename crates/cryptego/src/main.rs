@@ -132,26 +132,28 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Host => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    ui.heading("Hosting");
-                    if ui.button("Host").clicked() {
-                        self.network_thread_handler
-                            .push_command(Command::StartListening)
-                            .unwrap();
-                        self.state = AppState::HostListening { listen_addr: None };
-                    }
-                    if ui.button("Back").clicked() {
-                        self.state = AppState::Initial;
-                    }
+                    ui.vertical_centered(|ui| {
+                        ui.heading("Hosting");
+                        if ui.button("Host").clicked() {
+                            self.network_thread_handler
+                                .push_command(Command::StartListening)
+                                .unwrap();
+                            self.state = AppState::HostListening { listen_addr: None };
+                        }
+                        if ui.button("Back").clicked() {
+                            self.state = AppState::Initial;
+                        }
+                    })
                 });
             }
             AppState::HostListening { listen_addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
-                    match listen_addr {
-                        None => {
-                            ui.heading("Listening...");
-                        }
-                        Some(addr) => {
-                            ui.horizontal(|ui| {
+                    ui.vertical_centered(|ui| {
+                        match listen_addr {
+                            None => {
+                                ui.heading("Listening...");
+                            }
+                            Some(addr) => {
                                 ui.heading(format!("Listening on {}...", addr));
                                 if ui.button("Copy").clicked() {
                                     ui.copy_text(addr.to_string());
@@ -164,40 +166,42 @@ impl eframe::App for CryptegoApp {
                                         ..Default::default()
                                     });
                                 }
-                            });
+                            }
                         }
-                    }
 
-                    if ui.button("Back").clicked() {
-                        return Some(AppState::Host);
-                    }
+                        if ui.button("Back").clicked() {
+                            return Some(AppState::Host);
+                        }
 
-                    None
+                        None
+                    })
                 });
 
-                if let Some(state) = response.inner {
+                if let Some(state) = response.inner.inner {
                     self.state = state;
                 }
             }
             AppState::Join { addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
-                    // TODO: do not unwrap
-                    ui.heading("Joining!");
-                    ui.text_edit_singleline(addr);
-                    if ui.button("Join").clicked() {
-                        self.network_thread_handler
-                            .push_command(Command::Connect(addr.to_owned()))
-                            .unwrap();
-                        return Some(AppState::Connecting);
-                    }
-                    if ui.button("Back").clicked() {
-                        return Some(AppState::Initial);
-                    }
+                    ui.vertical_centered(|ui| {
+                        // TODO: do not unwrap
+                        ui.heading("Joining!");
+                        ui.text_edit_singleline(addr);
+                        if ui.button("Join").clicked() {
+                            self.network_thread_handler
+                                .push_command(Command::Connect(addr.to_owned()))
+                                .unwrap();
+                            return Some(AppState::Connecting);
+                        }
+                        if ui.button("Back").clicked() {
+                            return Some(AppState::Initial);
+                        }
 
-                    None
+                        None
+                    })
                 });
 
-                if let Some(state) = response.inner {
+                if let Some(state) = response.inner.inner {
                     self.state = state;
                 }
             }
@@ -210,18 +214,20 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Connected => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    // TODO: do not unwrap
-                    ui.heading("Connected!");
+                    ui.vertical_centered(|ui| {
+                        // TODO: do not unwrap
+                        ui.heading("Connected!");
 
-                    if ui.button("Setup").clicked() {
-                        self.network_thread_handler
-                            .push_command(Command::Setup)
-                            .unwrap();
-                    }
+                        if ui.button("Setup").clicked() {
+                            self.network_thread_handler
+                                .push_command(Command::Setup)
+                                .unwrap();
+                        }
 
-                    if ui.button("Quit").clicked() {
-                        ui.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
+                        if ui.button("Quit").clicked() {
+                            ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    })
                 });
             }
             AppState::Play {

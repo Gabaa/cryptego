@@ -6,7 +6,7 @@ use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{
         BattleOutcome, CommitmentContext, GameContext, Move, MoveLegalityCondition,
-        MoveLegalityError, Piece, Player, Position,
+        MoveLegalityError, Piece, Player,
     },
     protocol::{Protocol, play::PlayError},
     transport::Transport,
@@ -234,9 +234,11 @@ mod tests {
     use tokio::{sync::Mutex, time::timeout};
 
     use crate::{
-        model::{EnemyPiece, FriendlyPiece, Rank},
+        game,
+        model::{self, EnemyPiece, FriendlyPiece, Position, Rank},
         testutils::{
-            TestCommitmentValue, TestTransport, enemy_piece, friendly_piece, make_setup_output,
+            TestCommitmentScheme, TestCommitmentValue, TestTransport, enemy_piece, friendly_piece,
+            make_setup_output,
         },
         transport::Message,
     };
@@ -253,9 +255,30 @@ mod tests {
      * - cannot move when game is won
      */
 
+    type GameContext = model::GameContext<TestCommitmentScheme>;
+    type MessageQueue = Arc<Mutex<VecDeque<Message<TestCommitmentScheme>>>>;
+    type GameEngine = game::GameEngine<TestCommitmentScheme, TestTransport<TestCommitmentScheme>>;
+
+    fn setup_test<const N: usize>(
+        pieces: [(Position, Piece<TestCommitmentScheme>); N],
+        is_starting_player: bool,
+    ) -> (GameContext, MessageQueue, GameEngine) {
+        let setup_output = make_setup_output(pieces, is_starting_player);
+        let (game_ctx, commit_ctx) = setup_output.to_contexts();
+        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let game = GameEngine::new(
+            Protocol::new(TestTransport {
+                message_queue: message_queue.clone(),
+            }),
+            commit_ctx,
+        );
+
+        (game_ctx, message_queue, game)
+    }
+
     #[tokio::test]
     async fn moves_are_illegal_when_not_in_turn() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -264,16 +287,10 @@ mod tests {
             ],
             false,
         );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: Arc::new(Mutex::new(VecDeque::new())),
-            }),
-            commit_ctx,
-        );
+
         let mv = Move::new(Position(0, 0), Position(1, 0), Player::Local);
         assert!(matches!(
-            game_state.move_piece(&mut game_ctx, mv).await,
+            game.move_piece(&mut game_ctx, mv).await,
             Err(GameError::IllegalMove(MoveLegalityError::NotInTurn(
                 Player::Local
             )))
@@ -282,7 +299,7 @@ mod tests {
 
     #[tokio::test]
     async fn moves_can_be_legal_when_in_turn() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -291,21 +308,13 @@ mod tests {
             ],
             true,
         );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: Arc::new(Mutex::new(VecDeque::new())),
-            }),
-            commit_ctx,
-        );
 
         assert!(matches!(
-            game_state
-                .move_piece(
-                    &mut game_ctx,
-                    Move::new(Position(0, 0), Position(1, 0), Player::Local)
-                )
-                .await,
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(0, 0), Position(1, 0), Player::Local)
+            )
+            .await,
             Ok(())
         ));
 
@@ -322,7 +331,7 @@ mod tests {
 
     #[tokio::test]
     async fn moving_nothing_is_illegal() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -331,21 +340,13 @@ mod tests {
             ],
             true,
         );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: Arc::new(Mutex::new(VecDeque::new())),
-            }),
-            commit_ctx,
-        );
 
         assert!(matches!(
-            game_state
-                .move_piece(
-                    &mut game_ctx,
-                    Move::new(Position(2, 0), Position(3, 0), Player::Local)
-                )
-                .await,
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(2, 0), Position(3, 0), Player::Local)
+            )
+            .await,
             Err(GameError::IllegalMove(MoveLegalityError::NoPieceAtOrigin))
         ));
 
@@ -356,7 +357,7 @@ mod tests {
 
     #[tokio::test]
     async fn moving_enemy_pieces_is_illegal() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -365,21 +366,13 @@ mod tests {
             ],
             true,
         );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: Arc::new(Mutex::new(VecDeque::new())),
-            }),
-            commit_ctx,
-        );
 
         assert!(matches!(
-            game_state
-                .move_piece(
-                    &mut game_ctx,
-                    Move::new(Position(9, 0), Position(8, 0), Player::Local)
-                )
-                .await,
+            game.move_piece(
+                &mut game_ctx,
+                Move::new(Position(9, 0), Position(8, 0), Player::Local)
+            )
+            .await,
             Err(GameError::IllegalMove(
                 MoveLegalityError::CannotMoveEnemyPiece(Player::Local)
             ))
@@ -395,7 +388,7 @@ mod tests {
 
     #[tokio::test]
     async fn peer_can_have_move_when_in_turn() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -403,14 +396,6 @@ mod tests {
                 (Position(9, 1), enemy_piece(Rank::Flag)),
             ],
             false,
-        );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: message_queue.clone(),
-            }),
-            commit_ctx,
         );
 
         assert_eq!(game_ctx.player_in_turn, Player::Peer);
@@ -438,7 +423,7 @@ mod tests {
 
     #[tokio::test]
     async fn peer_cannot_have_move_when_not_in_turn() {
-        let setup_output = make_setup_output(
+        let (game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -447,23 +432,16 @@ mod tests {
             ],
             true,
         );
-        let (game_ctx, commit_ctx) = setup_output.to_contexts();
-        let mut game_state = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: Arc::new(Mutex::new(VecDeque::new())),
-            }),
-            commit_ctx,
-        );
 
         assert!(matches!(
-            game_state.wait_for_peer_move(&game_ctx).await,
+            game.wait_for_peer_move(&game_ctx).await,
             Err(GameError::NotInTurn(Player::Peer))
         ));
     }
 
     #[tokio::test]
     async fn peer_rank_visible_after_battle() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Scout)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -473,14 +451,6 @@ mod tests {
                 (Position(9, 2), enemy_piece(Rank::Major)),
             ],
             true,
-        );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: message_queue.clone(),
-            }),
-            commit_ctx,
         );
 
         assert!(matches!(
@@ -515,7 +485,7 @@ mod tests {
 
     #[tokio::test]
     async fn peer_rank_visible_after_peer_initiated_battle() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Spy)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -524,14 +494,6 @@ mod tests {
                 (Position(9, 1), enemy_piece(Rank::Flag)),
             ],
             false,
-        );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: message_queue.clone(),
-            }),
-            commit_ctx,
         );
 
         assert!(matches!(
@@ -571,7 +533,7 @@ mod tests {
 
     #[tokio::test]
     async fn peer_movability_visible_after_move() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, message_queue, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -581,14 +543,6 @@ mod tests {
                 (Position(9, 2), enemy_piece(Rank::Marshall)),
             ],
             false,
-        );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: message_queue.clone(),
-            }),
-            commit_ctx,
         );
 
         assert!(matches!(
@@ -619,7 +573,7 @@ mod tests {
 
     #[tokio::test]
     async fn cannot_move_into_lake() {
-        let setup_output = make_setup_output(
+        let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
                 (Position(0, 1), friendly_piece(Rank::Flag)),
@@ -629,14 +583,6 @@ mod tests {
                 (Position(9, 2), enemy_piece(Rank::Marshall)),
             ],
             true,
-        );
-        let (mut game_ctx, commit_ctx) = setup_output.to_contexts();
-        let message_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let mut game = GameEngine::new(
-            Protocol::new(TestTransport {
-                message_queue: message_queue.clone(),
-            }),
-            commit_ctx,
         );
 
         assert!(matches!(

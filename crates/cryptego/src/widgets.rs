@@ -7,26 +7,25 @@ use cryptego_core::{
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
-use egui_toast::Toasts;
 
-use crate::networking::{Command, NetworkThreadHandler};
+use crate::worker::{Command, WorkerHandle};
 
 pub struct Board<'a, 'b, CS: CommitmentScheme> {
     id: Id,
     game_ctx: &'a GameContext<CS>,
-    network_thread_handler: &'b mut NetworkThreadHandler,
+    worker: &'b mut WorkerHandle,
 }
 
 impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
     pub fn new(
         id_source: impl Hash,
         game_ctx: &'a GameContext<CS>,
-        network_thread_handler: &'b mut NetworkThreadHandler,
+        worker: &'b mut WorkerHandle,
     ) -> Board<'a, 'b, CS> {
         Board {
             id: Id::new(id_source),
             game_ctx,
-            network_thread_handler,
+            worker,
         }
     }
 
@@ -78,9 +77,7 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
 
         if let (Some(origin), Some(destination)) = (origin, destination) {
             let mv = Move::new(origin, destination, Player::Local);
-            self.network_thread_handler
-                .push_command(Command::Move(mv))
-                .unwrap();
+            self.worker.push_command(Command::Move(mv)).unwrap();
         }
     }
 }

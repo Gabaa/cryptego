@@ -1,6 +1,6 @@
-mod networking;
 mod transport;
 mod widgets;
+mod worker;
 
 use std::{collections::VecDeque, sync::Arc};
 
@@ -20,8 +20,8 @@ use tokio::sync::RwLock;
 use tracing::{debug, info};
 
 use crate::{
-    networking::{Command, Event, NetworkThreadHandler},
     widgets::Board,
+    worker::{Command, Event, WorkerHandle},
 };
 
 fn main() -> anyhow::Result<()> {
@@ -41,7 +41,7 @@ fn main() -> anyhow::Result<()> {
         "Cryptego",
         native_options,
         Box::new(|cc| {
-            let nth = NetworkThreadHandler::spawn_networking_thread();
+            let nth = WorkerHandle::spawn_worker();
             let app = CryptegoApp::new(cc, nth);
 
             Ok(Box::new(app))
@@ -51,7 +51,7 @@ fn main() -> anyhow::Result<()> {
 
 struct CryptegoApp {
     state: AppState,
-    network_thread_handler: NetworkThreadHandler,
+    worker: WorkerHandle,
 }
 
 enum AppState {
@@ -81,13 +81,10 @@ enum AppState {
 }
 
 impl CryptegoApp {
-    fn new(
-        _cc: &eframe::CreationContext,
-        network_thread_handler: NetworkThreadHandler,
-    ) -> CryptegoApp {
+    fn new(_cc: &eframe::CreationContext, worker: WorkerHandle) -> CryptegoApp {
         CryptegoApp {
             state: AppState::Initial,
-            network_thread_handler,
+            worker,
         }
     }
 }
@@ -135,9 +132,7 @@ impl eframe::App for CryptegoApp {
                     ui.vertical_centered(|ui| {
                         ui.heading("Hosting");
                         if ui.button("Host").clicked() {
-                            self.network_thread_handler
-                                .push_command(Command::StartListening)
-                                .unwrap();
+                            self.worker.push_command(Command::StartListening).unwrap();
                             self.state = AppState::HostListening { listen_addr: None };
                         }
                         if ui.button("Back").clicked() {
@@ -188,7 +183,7 @@ impl eframe::App for CryptegoApp {
                         ui.heading("Joining!");
                         ui.text_edit_singleline(addr);
                         if ui.button("Join").clicked() {
-                            self.network_thread_handler
+                            self.worker
                                 .push_command(Command::Connect(addr.to_owned()))
                                 .unwrap();
                             return Some(AppState::Connecting);
@@ -219,9 +214,7 @@ impl eframe::App for CryptegoApp {
                         ui.heading("Connected!");
 
                         if ui.button("Setup").clicked() {
-                            self.network_thread_handler
-                                .push_command(Command::Setup)
-                                .unwrap();
+                            self.worker.push_command(Command::Setup).unwrap();
                         }
 
                         if ui.button("Quit").clicked() {
@@ -236,7 +229,7 @@ impl eframe::App for CryptegoApp {
             } => {
                 let game_ctx = game_ctx.blocking_read();
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board", &game_ctx, &mut self.network_thread_handler).show(ui);
+                    Board::new("board", &game_ctx, &mut self.worker).show(ui);
                 });
 
                 while let Some(toast) = pending_toasts.pop_front() {
@@ -246,7 +239,7 @@ impl eframe::App for CryptegoApp {
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_ctx } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_ctx, &mut self.network_thread_handler).show(ui);
+                    Board::new("board_debug", game_ctx, &mut self.worker).show(ui);
                 });
             }
         }
@@ -255,7 +248,7 @@ impl eframe::App for CryptegoApp {
     }
 
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let Some(event) = self.network_thread_handler.next_event() {
+        if let Some(event) = self.worker.next_event() {
             debug!("Event: {event:?}");
 
             match &mut self.state {

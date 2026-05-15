@@ -22,21 +22,21 @@ use tracing::{error, info, warn};
 
 use crate::{DEFAULT_PIECE_SETUP, transport::tcp::TcpTransport};
 
-pub struct NetworkThreadHandler {
+pub struct WorkerHandle {
     tx_cmd: mpsc::Sender<Command>,
     rx_event: mpsc::Receiver<Event>,
 }
 
-impl NetworkThreadHandler {
-    pub fn spawn_networking_thread() -> NetworkThreadHandler {
+impl WorkerHandle {
+    pub fn spawn_worker() -> WorkerHandle {
         let rt = Builder::new_current_thread().enable_all().build().unwrap();
 
         let (tx_cmd, rx_cmd) = mpsc::channel(16);
         let (tx_event, rx_event) = mpsc::channel(16);
 
-        let _ = std::thread::spawn(move || rt.block_on(networking_thread(rx_cmd, tx_event)));
+        let _ = std::thread::spawn(move || rt.block_on(worker_thread(rx_cmd, tx_event)));
 
-        NetworkThreadHandler { tx_cmd, rx_event }
+        WorkerHandle { tx_cmd, rx_event }
     }
 
     pub fn push_command(&mut self, cmd: Command) -> Result<(), SendError<Command>> {
@@ -47,7 +47,7 @@ impl NetworkThreadHandler {
         match self.rx_event.try_recv() {
             Ok(event) => Some(event),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => panic!("networking thread disconnected, abort!"),
+            Err(TryRecvError::Disconnected) => panic!("worker thread disconnected, abort!"),
         }
     }
 }
@@ -69,7 +69,7 @@ pub enum Event {
     InvalidMove(GameError),
 }
 
-async fn networking_thread(
+async fn worker_thread(
     mut rx_cmd: mpsc::Receiver<Command>,
     tx_event: mpsc::Sender<Event>,
 ) -> anyhow::Result<()> {
@@ -125,7 +125,7 @@ async fn networking_thread(
         {
             Ok(setup_output) => setup_output,
             Err(SetupError::RecvError(TransportRecvError::PeerDisconnected)) => {
-                info!("Peer disconnected. Restarting networking thread.");
+                info!("Peer disconnected. Restarting worker thread.");
                 tx_event.send(Event::PeerDisconnected).await?;
                 continue;
             }

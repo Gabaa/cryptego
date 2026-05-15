@@ -634,4 +634,32 @@ mod tests {
             }))
         ));
     }
+
+    #[tokio::test]
+    async fn cannot_move_two_spaces_as_non_scout() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Major)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        let mv = Move::new(Position(0, 0), Position(2, 0), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        assert!(matches!(
+            err,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveNonScoutMultipleSpaces)
+        ));
+
+        assert!(matches!(
+            game_ctx.piece_at(Position(0, 0)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Major,
+                ..
+            }))
+        ));
+    }
 }

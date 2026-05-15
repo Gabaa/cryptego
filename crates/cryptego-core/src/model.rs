@@ -124,15 +124,30 @@ impl Move {
             return Err(MoveLegalityError::MustMovePiece);
         }
         if d >= 1 {
+            // TODO: keep track of whether friendly pieces have moved, and only add condition if relevant
             conditions.push(MoveLegalityCondition::CheckCanMove)
         }
         if d > 1 {
-            if self.delta_row() == 0 || self.delta_col() == 0 {
-                conditions.push(MoveLegalityCondition::CheckIsScout);
-            } else {
+            if self.delta_row() != 0 && self.delta_col() != 0 {
                 return Err(MoveLegalityError::CannotMoveDiagonally);
             }
+
+            let rank = match piece_at_origin {
+                Piece::Friendly(friendly_piece) => Some(friendly_piece.rank),
+                Piece::Enemy(enemy_piece) => enemy_piece.rank,
+            };
+            match rank {
+                Some(Rank::Scout) | None => {}
+                _ => {
+                    return Err(MoveLegalityError::CannotMoveNonScoutMultipleSpaces);
+                }
+            }
+
+            // TODO: keep track of whether friendly pieces are revealed, and only add condition if relevant
+            conditions.push(MoveLegalityCondition::CheckIsScout);
         }
+
+        // TODO: add a battle condition? maybe need to change the concept a bit for this.
 
         Ok(conditions)
     }
@@ -183,6 +198,8 @@ pub enum MoveLegalityError {
     CannotMoveDiagonally,
     #[error("Cannot move into lake")]
     CannotMoveIntoLake,
+    #[error("Only scouts can move more than one space.")]
+    CannotMoveNonScoutMultipleSpaces,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]

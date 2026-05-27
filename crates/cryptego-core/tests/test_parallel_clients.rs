@@ -164,22 +164,16 @@ async fn game_works() {
             let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("1: Moving a captain one space.");
-            game.move_piece(
-                &mut game_ctx,
-                Move::new(Position(0, 3), Position(0, 4), Player::Local),
-            )
-            .await?;
+            let mv = Move::new(Position(0, 3), Position(0, 4), Player::Local);
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for first peer move.");
             let mv = game.wait_for_peer_move(&game_ctx).await?;
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Moving a scout several spaces.");
-            game.move_piece(
-                &mut game_ctx,
-                Move::new(Position(1, 3), Position(1, 5), Player::Local),
-            )
-            .await?;
+            let mv = Move::new(Position(1, 3), Position(1, 5), Player::Local);
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for second peer move.");
             let mv = game.wait_for_peer_move(&game_ctx).await?;
@@ -203,22 +197,16 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a captain.");
-            game.move_piece(
-                &mut game_ctx,
-                Move::new(Position(0, 6), Position(0, 5), Player::Local),
-            )
-            .await?;
+            let mv = Move::new(Position(0, 6), Position(0, 5), Player::Local);
+            game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Waiting for second peer move.");
             let mv = game.wait_for_peer_move(&game_ctx).await?;
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a scout several spaces and battling.");
-            game.move_piece(
-                &mut game_ctx,
-                Move::new(Position(8, 6), Position(8, 3), Player::Local),
-            )
-            .await?;
+            let mv = Move::new(Position(8, 6), Position(8, 3), Player::Local);
+            game.move_piece(&mut game_ctx, mv).await?;
 
             let piece = game_ctx.piece_at(Position(8, 3));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");

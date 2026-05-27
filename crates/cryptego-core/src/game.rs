@@ -307,14 +307,12 @@ mod tests {
             true,
         );
 
-        assert!(matches!(
-            game.move_piece(
-                &mut game_ctx,
-                Move::new(Position(0, 0), Position(0, 1), Player::Local)
-            )
-            .await,
-            Ok(())
-        ));
+        game.move_piece(
+            &mut game_ctx,
+            Move::new(Position(0, 0), Position(0, 1), Player::Local),
+        )
+        .await
+        .unwrap();
 
         assert!(game_ctx.piece_at(Position(0, 0)).is_none());
         assert!(matches!(
@@ -489,7 +487,7 @@ mod tests {
                 (Position(1, 0), friendly_piece(Rank::Flag)),
                 (Position(2, 0), friendly_piece(Rank::Major)),
                 (Position(0, 9), enemy_piece(Rank::Scout)),
-                (Position(1, 9), enemy_piece(Rank::Flag)),
+                (Position(8, 0), enemy_piece(Rank::Flag)),
             ],
             false,
         );
@@ -658,6 +656,33 @@ mod tests {
                 rank: Rank::Major,
                 ..
             }))
+        ));
+    }
+
+    #[tokio::test]
+    async fn cannot_move_into_own_piece() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        let mv = Move::new(Position(0, 0), Position(1, 0), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        assert!(matches!(
+            err,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveIntoOwnPiece)
+        ));
+
+        let mv = Move::new(Position(0, 0), Position(2, 0), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        assert!(matches!(
+            err,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveIntoOwnPiece)
         ));
     }
 }

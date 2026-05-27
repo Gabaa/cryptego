@@ -80,7 +80,7 @@ async fn worker_thread(
         let (stream, remote_addr, is_starting_player) = match rx_cmd.recv().await {
             Some(Command::StartListening) => {
                 // Start listening for connections.
-                let listener = TcpListener::bind("127.0.0.1:0").await?;
+                let listener = TcpListener::bind("0.0.0.0:0").await?;
 
                 // Notify main thread that we have started listening.
                 let addr = listener.local_addr()?;

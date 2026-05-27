@@ -84,6 +84,7 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
 
 pub struct Piece {
     rank: String,
+    is_moved_enemy_piece: bool,
     color: Color32,
     position: Position,
 }
@@ -93,6 +94,7 @@ impl Piece {
         match p {
             model::Piece::Friendly(friendly_piece) => Piece {
                 rank: friendly_piece.rank.to_string(),
+                is_moved_enemy_piece: false,
                 color: Color32::BLUE,
                 position,
             },
@@ -102,9 +104,11 @@ impl Piece {
                 } else {
                     "?".to_string()
                 };
+                let is_moved_enemy_piece = enemy_piece.can_move.unwrap_or(false);
 
                 Piece {
                     rank,
+                    is_moved_enemy_piece,
                     color: Color32::RED,
                     position,
                 }
@@ -121,17 +125,26 @@ impl Widget for Piece {
         painter.rect(
             rect,
             5.0,
-            self.color,
+            Color32::BLACK.lerp_to_gamma(self.color, 0.2),
             (1.0, ui.visuals().text_color()),
             StrokeKind::Inside,
         );
-        painter.text(
+        let rank_text_rect = painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
             self.rank,
             FontId::proportional(12.0),
             ui.visuals().text_color(),
         );
+        if self.is_moved_enemy_piece {
+            painter.text(
+                rank_text_rect.center_bottom(),
+                Align2::CENTER_TOP,
+                "Moved",
+                FontId::monospace(12.0),
+                ui.visuals().text_color(),
+            );
+        }
 
         ui.interact(rect, Id::new(self.position), Sense::empty())
     }

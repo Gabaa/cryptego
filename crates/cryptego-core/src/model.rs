@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, collections::HashMap, ops::Add};
+use std::{cmp::Ordering, collections::HashMap};
 
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter};
@@ -66,14 +66,6 @@ impl From<(usize, usize)> for Position {
     }
 }
 
-impl Add<(usize, usize)> for Position {
-    type Output = Position;
-
-    fn add(self, rhs: (usize, usize)) -> Self::Output {
-        Position(self.0 + rhs.0, self.1 + rhs.1)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[must_use]
 pub struct Move {
@@ -95,6 +87,8 @@ impl Move {
         &self,
         ctx: &GameContext<CS>,
     ) -> Result<Vec<MoveLegalityCondition>, MoveLegalityError> {
+        let mut conditions = Vec::new();
+
         if self.acting_player != ctx.player_in_turn {
             return Err(MoveLegalityError::NotInTurn);
         }
@@ -110,14 +104,28 @@ impl Move {
 
         // TODO store opened values in piece, use to give more specific answers
 
-        // Make sure the piece does not move into a lake.
         for pos in self.path() {
+            // Check that the piece is not moving into or over a lake.
             if LAKE_POSITIONS.contains(&pos) {
                 return Err(MoveLegalityError::CannotMoveIntoLake);
             }
-        }
 
-        let mut conditions = Vec::new();
+            // Check that the piece is not moving over any pieces, and is not moving into any friendly pieces.
+            if let Some(piece) = ctx.piece_at(pos) {
+                // Always disallowed!
+                if piece.belongs_to(self.acting_player) {
+                    return Err(MoveLegalityError::CannotMoveIntoOwnPiece);
+                }
+
+                // May move onto enemy piece only at the destination.
+                if pos != self.destination {
+                    return Err(MoveLegalityError::CannotMoveOverEnemyPiece);
+                }
+
+                // A battle will happen!
+                // TODO: add a battle condition? maybe need to change the concept a bit for this.
+            }
+        }
 
         let d = self.distance();
         if d == 0 {
@@ -128,7 +136,7 @@ impl Move {
             conditions.push(MoveLegalityCondition::CheckCanMove)
         }
         if d > 1 {
-            if self.delta_row() != 0 && self.delta_col() != 0 {
+            if self.abs_delta_row() != 0 && self.abs_delta_col() != 0 {
                 return Err(MoveLegalityError::CannotMoveDiagonally);
             }
 
@@ -147,30 +155,46 @@ impl Move {
             conditions.push(MoveLegalityCondition::CheckIsScout);
         }
 
-        // TODO: add a battle condition? maybe need to change the concept a bit for this.
-
         Ok(conditions)
     }
 
     pub fn distance(&self) -> usize {
-        self.delta_row() + self.delta_col()
+        self.abs_delta_row() + self.abs_delta_col()
     }
 
-    pub fn delta_row(&self) -> usize {
+    pub fn delta_row(&self) -> isize {
+        self.destination.0 as isize - self.origin.0 as isize
+    }
+
+    pub fn delta_col(&self) -> isize {
+        self.destination.1 as isize - self.origin.1 as isize
+    }
+
+    pub fn abs_delta_row(&self) -> usize {
         self.destination.0.abs_diff(self.origin.0)
     }
 
-    pub fn delta_col(&self) -> usize {
+    pub fn abs_delta_col(&self) -> usize {
         self.destination.1.abs_diff(self.origin.1)
     }
 
     pub fn path(&self) -> Vec<Position> {
-        let direction_row = self.delta_row() / self.distance();
-        let direction_col = self.delta_col() / self.distance();
+        let distance = self.distance();
+        let direction_row = self.delta_row() / distance as isize;
+        let direction_col = self.delta_col() / distance as isize;
 
-        (0..=self.distance())
-            .map(|i| self.origin + (direction_row * i, direction_col * i))
-            .collect()
+        let mut positions = Vec::with_capacity(distance);
+
+        let mut curr = self.origin;
+        for _ in 1..=distance {
+            curr = Position(
+                (curr.0 as isize + direction_row) as usize,
+                (curr.1 as isize + direction_col) as usize,
+            );
+            positions.push(curr);
+        }
+
+        positions
     }
 }
 
@@ -200,6 +224,8 @@ pub enum MoveLegalityError {
     CannotMoveIntoLake,
     #[error("Only a Scout can move more than one space.")]
     CannotMoveNonScoutMultipleSpaces,
+    #[error("Cannot move over enemy pieces.")]
+    CannotMoveOverEnemyPiece,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
@@ -436,13 +462,11 @@ mod tests {
                 continue;
             }
 
-            let win = r.wins_battle_against(Rank::Bomb);
-            assert!(win.is_some());
-            let w = win.unwrap();
+            let win = r.wins_battle_against(Rank::Bomb).unwrap();
             if r == Rank::Miner {
-                assert_eq!(w, BattleOutcome::Win, "{} should not win against Bomb", r);
+                assert_eq!(win, BattleOutcome::Win, "{} should win against Bomb", r);
             } else {
-                assert_eq!(w, BattleOutcome::Lose, "{} should not lose against Bomb", r);
+                assert_eq!(win, BattleOutcome::Lose, "{} should lose against Bomb", r);
             }
         }
     }
@@ -467,5 +491,38 @@ mod tests {
     fn test_total_forty_pieces() {
         let piece_sum: usize = Rank::iter().map(|r| r.placement_limit()).sum();
         assert_eq!(piece_sum, 40);
+    }
+
+    #[test]
+    fn move_path() {
+        let mv = Move::new(Position(0, 0), Position(5, 0), Player::Local);
+        let path = mv.path();
+        assert_eq!(
+            path,
+            [
+                Position(1, 0),
+                Position(2, 0),
+                Position(3, 0),
+                Position(4, 0),
+                Position(5, 0)
+            ]
+        );
+
+        let mv = Move::new(Position(2, 2), Position(2, 7), Player::Local);
+        let path = mv.path();
+        assert_eq!(
+            path,
+            [
+                Position(2, 3),
+                Position(2, 4),
+                Position(2, 5),
+                Position(2, 6),
+                Position(2, 7)
+            ]
+        );
+
+        let mv = Move::new(Position(5, 2), Position(2, 2), Player::Local);
+        let path = mv.path();
+        assert_eq!(path, [Position(4, 2), Position(3, 2), Position(2, 2),]);
     }
 }

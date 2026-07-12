@@ -26,11 +26,22 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(())
     }
 
+    pub async fn concede(&mut self) -> Result<(), PlayError> {
+        info_span!("Conceding");
+        self.transport.send(Message::Concede).await?;
+        Ok(())
+    }
+
     pub async fn receive_move(&mut self) -> Result<Move, PlayError> {
         info_span!("Receiving move");
         let (origin, destination) = match self.transport.recv().await {
             Ok(Message::Move(origin, destination)) => (origin, destination),
-            Ok(_) => return Err(PlayError::WrongMessageReceived("expected move")),
+            Ok(Message::Concede) => todo!(),
+            Ok(_) => {
+                return Err(PlayError::WrongMessageReceived(
+                    "Expected peer to send Move or Concede",
+                ));
+            }
             Err(err) => return Err(err)?,
         };
 
@@ -211,7 +222,7 @@ pub enum PlayError {
     InvalidMoveCommitmentValue,
     #[error("invalid rank commitment value")]
     InvalidRankCommitmentValue,
-    #[error("wrong message received: {0}")]
+    #[error("Wrong message received: {0}")]
     WrongMessageReceived(&'static str),
     #[error("error while receiving: {0}")]
     RecvError(#[from] TransportRecvError),

@@ -95,7 +95,7 @@ async fn handle_move<CS: CommitmentScheme, T: Transport<CS>>(
         }
     }
 
-    if let Some(_piece) = game_ctx.pieces.get(&mv.destination) {
+    if game_ctx.pieces.contains_key(&mv.destination) {
         // There is a piece at the destination. Battle!
         handle_battle(game_ctx, protocol, commit_ctx, mv).await?;
     } else {
@@ -188,18 +188,19 @@ async fn handle_battle<CS: CommitmentScheme, T: Transport<CS>>(
 
         match outcome {
             BattleOutcome::Win => {
-                // Remove the attacked piece.
+                // Remove the attacked piece, and move the attacking piece to the destination.
+                game_ctx.capture_piece(&mv.destination);
                 let piece = game_ctx.pieces.remove(&mv.origin).unwrap();
                 game_ctx.pieces.insert(mv.destination, piece);
             }
             BattleOutcome::Draw => {
                 // Remove both pieces.
-                game_ctx.pieces.remove(&mv.origin);
-                game_ctx.pieces.remove(&mv.destination);
+                game_ctx.capture_piece(&mv.origin);
+                game_ctx.capture_piece(&mv.destination);
             }
             BattleOutcome::Lose => {
                 // Remove the attacking piece.
-                game_ctx.pieces.remove(&mv.origin);
+                game_ctx.capture_piece(&mv.origin);
             }
         }
     }
@@ -246,9 +247,8 @@ mod tests {
     use super::*;
 
     /* TODO test list
-     * - cannot move over pieces as scout
-     * - cannot move into friendly space
-     * - win when flag is captured
+     * - lose when flag is captured
+     * - lose when no pieces can move
      * - cannot move when game is won
      */
 
@@ -734,5 +734,70 @@ mod tests {
             err,
             GameError::IllegalMove(MoveLegalityError::CannotMoveUnmovablePiece)
         ));
+    }
+
+    #[tokio::test]
+    async fn win_when_capturing_enemy_flag() {
+        let (mut game_ctx, message_queue, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Flag)),
+                (Position(1, 9), enemy_piece(Rank::Major)),
+            ],
+            true,
+        );
+
+        message_queue.lock().await.push_back(Message::Opening(
+            TestCommitmentValue::from(Rank::Flag as u32),
+            (),
+        ));
+
+        let mv = Move::new(Position(0, 0), Position(0, 9), Player::Local);
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
+
+        std::assert_matches!(game_ctx.winner(), Some(Player::Local));
+    }
+
+    #[tokio::test]
+    async fn win_when_enemy_has_no_movable_pieces_and_concedes() {
+        let (mut game_ctx, message_queue, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Spy)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        message_queue.lock().await.push_back(Message::Opening(
+            TestCommitmentValue::from(Rank::Spy as u32),
+            (),
+        ));
+
+        let mv = Move::new(Position(0, 0), Position(0, 9), Player::Local);
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
+
+        std::assert_matches!(
+            game_ctx.piece_at(Position(0, 9)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Scout,
+                ..
+            }))
+        );
+
+        {
+            let mut queue = message_queue.lock().await;
+            queue.push_back(Message::Concede);
+        }
+
+        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
+            .await
+            .unwrap()
+            .unwrap();
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
+
+        std::assert_matches!(game_ctx.winner(), Some(Player::Local));
     }
 }

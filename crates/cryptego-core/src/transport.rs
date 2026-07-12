@@ -20,6 +20,7 @@ pub enum Message<CS: CommitmentScheme> {
     Randomness(Vec<CS::Randomness>),
     VerifierChoice(VerifierChoice),
     Permutation(Vec<usize>),
+    Concede,
 }
 
 #[derive(Debug, thiserror::Error)]

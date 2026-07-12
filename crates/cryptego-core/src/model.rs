@@ -21,6 +21,8 @@ const LAKE_POSITIONS: [Position; 8] = [
 pub struct GameContext<CS: CommitmentScheme> {
     pub player_in_turn: Player,
     pub pieces: HashMap<Position, Piece<CS>>,
+    captured_pieces: Vec<Piece<CS>>,
+    has_peer_conceded: bool,
 }
 
 impl<CS: CommitmentScheme> GameContext<CS> {
@@ -28,11 +30,70 @@ impl<CS: CommitmentScheme> GameContext<CS> {
         GameContext {
             player_in_turn,
             pieces,
+            captured_pieces: Vec::new(),
+            has_peer_conceded: false,
         }
     }
 
     pub fn piece_at(&self, position: Position) -> Option<&Piece<CS>> {
         self.pieces.get(&position)
+    }
+
+    pub fn capture_piece(&mut self, position: &Position) {
+        let piece = self.pieces.remove(position);
+        if let Some(piece) = piece {
+            self.captured_pieces.push(piece);
+        }
+    }
+
+    pub fn peer_concedes(&mut self) {
+        self.has_peer_conceded = true;
+    }
+
+    /// Check if one player has won, and if so, return that player.
+    ///
+    /// When this returns a value, the game is over.
+    pub fn winner(&self) -> Option<Player> {
+        // 1) If I have captured the peer's flag or the peer has conceded, I win!
+        if self.is_enemy_flag_captured() || self.has_peer_conceded {
+            return Some(Player::Local);
+        }
+
+        // 2) If my flag has been captured, the peer wins.
+        if self.is_friendly_flag_captured() {
+            return Some(Player::Peer);
+        };
+
+        // 3) If it is my turn and I have no movable pieces, the peer wins.
+        if self.player_in_turn == Player::Local
+            && !self
+                .pieces
+                .values()
+                .flat_map(Piece::friendly)
+                .any(|p| p.rank.can_move())
+        {
+            return Some(Player::Peer);
+        };
+
+        // A winner has not been decided yet.
+        None
+    }
+
+    fn is_friendly_flag_captured(&self) -> bool {
+        self.captured_pieces
+            .iter()
+            .flat_map(Piece::friendly)
+            .any(|p| p.rank == Rank::Flag)
+    }
+
+    fn is_enemy_flag_captured(&self) -> bool {
+        self.captured_pieces
+            .iter()
+            .flat_map(Piece::enemy)
+            .any(|p| match p.rank {
+                Some(rank) => rank == Rank::Flag,
+                _ => panic!("Enemy piece without rank was captured!"),
+            })
     }
 }
 
@@ -385,6 +446,20 @@ impl<CS: CommitmentScheme> Piece<CS> {
             rank_com,
             rank: None,
         })
+    }
+
+    pub fn friendly(&self) -> Option<&FriendlyPiece<CS>> {
+        match self {
+            Piece::Friendly(friendly_piece) => Some(friendly_piece),
+            Piece::Enemy(_) => None,
+        }
+    }
+
+    pub fn enemy(&self) -> Option<&EnemyPiece<CS>> {
+        match self {
+            Piece::Friendly(_) => None,
+            Piece::Enemy(enemy_piece) => Some(enemy_piece),
+        }
     }
 
     pub fn belongs_to(&self, player: Player) -> bool {

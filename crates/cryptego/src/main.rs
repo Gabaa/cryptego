@@ -249,60 +249,67 @@ impl eframe::App for CryptegoApp {
         ui.request_repaint();
     }
 
-    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let Some(event) = self.worker.next_event() {
-            debug!("Event: {event:?}");
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        match self.worker.next_event() {
+            Ok(Some(event)) => {
+                debug!("Event: {event:?}");
 
-            match &mut self.state {
-                AppState::Initial => todo!(),
-                AppState::Host => todo!(),
-                AppState::HostListening { listen_addr } => match event {
-                    Event::Listening(addr) => {
-                        *listen_addr = Some(format!("{}", addr));
-                    }
-                    Event::ConnectedToPeer(remote_addr) => {
-                        info!("Peer {} connected.", remote_addr);
+                match &mut self.state {
+                    AppState::Initial => todo!(),
+                    AppState::Host => todo!(),
+                    AppState::HostListening { listen_addr } => match event {
+                        Event::Listening(addr) => {
+                            *listen_addr = Some(format!("{}", addr));
+                        }
+                        Event::ConnectedToPeer(remote_addr) => {
+                            info!("Peer {} connected.", remote_addr);
+                            self.state = AppState::Connected;
+                        }
+                        _ => (),
+                    },
+                    AppState::Join { .. } => todo!(),
+                    AppState::Connecting => {
+                        let Event::ConnectedToPeer(addr) = event else {
+                            panic!("expected to connect to peer");
+                        };
+
+                        info!("connected to peer {addr}");
+
                         self.state = AppState::Connected;
                     }
-                    _ => (),
-                },
-                AppState::Join { .. } => todo!(),
-                AppState::Connecting => {
-                    let Event::ConnectedToPeer(addr) = event else {
-                        panic!("expected to connect to peer");
-                    };
-
-                    info!("connected to peer {addr}");
-
-                    self.state = AppState::Connected;
+                    AppState::Connected => match event {
+                        Event::PeerDisconnected => {
+                            self.state = AppState::Initial;
+                        }
+                        Event::ReadyToPlay(game_ctx) => {
+                            self.state = AppState::Play {
+                                game_ctx,
+                                pending_toasts: VecDeque::new(),
+                            };
+                        }
+                        _ => panic!("expected to be ready to play, was {event:?}"),
+                    },
+                    AppState::Play { pending_toasts, .. } => match event {
+                        Event::PeerDisconnected => todo!(),
+                        Event::InvalidMove(game_error) => pending_toasts.push_back(Toast {
+                            kind: ToastKind::Warning,
+                            text: game_error.to_string().into(),
+                            options: ToastOptions::default()
+                                .duration_in_seconds(2.0)
+                                .show_progress(true),
+                            ..Default::default()
+                        }),
+                        _ => todo!(),
+                    },
+                    #[cfg(feature = "debug_client")]
+                    AppState::Debug { .. } => todo!(),
                 }
-                AppState::Connected => match event {
-                    Event::PeerDisconnected => {
-                        self.state = AppState::Initial;
-                    }
-                    Event::ReadyToPlay(game_ctx) => {
-                        self.state = AppState::Play {
-                            game_ctx,
-                            pending_toasts: VecDeque::new(),
-                        };
-                    }
-                    _ => panic!("expected to be ready to play, was {event:?}"),
-                },
-                AppState::Play { pending_toasts, .. } => match event {
-                    Event::PeerDisconnected => todo!(),
-                    Event::InvalidMove(game_error) => pending_toasts.push_back(Toast {
-                        kind: ToastKind::Warning,
-                        text: game_error.to_string().into(),
-                        options: ToastOptions::default()
-                            .duration_in_seconds(2.0)
-                            .show_progress(true),
-                        ..Default::default()
-                    }),
-                    _ => todo!(),
-                },
-                #[cfg(feature = "debug_client")]
-                AppState::Debug { .. } => todo!(),
             }
+            Err(err) => {
+                info!("Failed to get next event: {err}");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => (),
         }
     }
 }

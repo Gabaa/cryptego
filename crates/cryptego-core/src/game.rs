@@ -246,9 +246,6 @@ mod tests {
     use super::*;
 
     /* TODO test list
-     * - cannot move more than one space as non-scout
-     * - can move more than one space as scout
-     * - cannot move as bomb or flag
      * - cannot move over pieces as scout
      * - cannot move into friendly space
      * - win when flag is captured
@@ -683,6 +680,59 @@ mod tests {
         assert!(matches!(
             err,
             GameError::IllegalMove(MoveLegalityError::CannotMoveIntoOwnPiece)
+        ));
+    }
+
+    #[tokio::test]
+    async fn can_move_multiple_spaces_as_scout() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        let mv = Move::new(Position(0, 0), Position(0, 2), Player::Local);
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
+
+        std::assert_matches!(game_ctx.piece_at(Position(0, 0)), None);
+        std::assert_matches!(
+            game_ctx.piece_at(Position(0, 2)),
+            Some(Piece::Friendly(FriendlyPiece {
+                rank: Rank::Scout,
+                ..
+            }))
+        );
+    }
+
+    #[tokio::test]
+    async fn cannot_move_bomb_or_flag() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(2, 0), friendly_piece(Rank::Bomb)),
+                (Position(0, 9), enemy_piece(Rank::Major)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        let mv = Move::new(Position(1, 0), Position(1, 1), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        assert!(matches!(
+            err,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveUnmovablePiece)
+        ));
+
+        let mv = Move::new(Position(2, 0), Position(2, 1), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        assert!(matches!(
+            err,
+            GameError::IllegalMove(MoveLegalityError::CannotMoveUnmovablePiece)
         ));
     }
 }

@@ -102,6 +102,11 @@ impl Move {
             return Err(MoveLegalityError::CannotMoveEnemyPiece);
         }
 
+        // Assume the piece can move until it is proven otherwise.
+        if !piece_at_origin.can_move().unwrap_or(true) {
+            return Err(MoveLegalityError::CannotMoveUnmovablePiece);
+        }
+
         // TODO store opened values in piece, use to give more specific answers
 
         for pos in self.path() {
@@ -386,6 +391,13 @@ impl<CS: CommitmentScheme> Piece<CS> {
         match self {
             Piece::Friendly(_) => player == Player::Local,
             Piece::Enemy(_) => player == Player::Peer,
+        }
+    }
+
+    pub fn can_move(&self) -> Option<bool> {
+        match self {
+            Piece::Friendly(friendly_piece) => Some(friendly_piece.rank.can_move()),
+            Piece::Enemy(enemy_piece) => enemy_piece.can_move,
         }
     }
 }

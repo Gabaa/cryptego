@@ -168,7 +168,11 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for first peer move.");
-            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            let mv = game
+                .receive_peer_move(&game_ctx)
+                .await?
+                .into_move()
+                .unwrap();
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Moving a scout several spaces.");
@@ -176,7 +180,11 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for second peer move.");
-            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            let mv = game
+                .receive_peer_move(&game_ctx)
+                .await?
+                .into_move()
+                .unwrap();
             game.move_piece(&mut game_ctx, mv).await?;
 
             let piece = game_ctx.piece_at(Position(8, 3));
@@ -193,7 +201,11 @@ async fn game_works() {
             let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("2: Waiting for first peer move.");
-            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            let mv = game
+                .receive_peer_move(&game_ctx)
+                .await?
+                .into_move()
+                .unwrap();
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a captain.");
@@ -201,7 +213,11 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Waiting for second peer move.");
-            let mv = game.wait_for_peer_move(&game_ctx).await?;
+            let mv = game
+                .receive_peer_move(&game_ctx)
+                .await?
+                .into_move()
+                .unwrap();
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a scout several spaces and battling.");

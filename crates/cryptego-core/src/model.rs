@@ -294,6 +294,25 @@ pub enum MoveLegalityError {
     CannotMoveOverEnemyPiece,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerMove {
+    Move(Move),
+    Concede,
+}
+
+impl PeerMove {
+    pub fn into_move(&self) -> Option<Move> {
+        match self {
+            PeerMove::Move(mv) => Some(*mv),
+            PeerMove::Concede => None,
+        }
+    }
+
+    pub fn is_concede(&self) -> bool {
+        matches!(self, PeerMove::Concede)
+    }
+}
+
 #[derive(PartialEq, Eq, PartialOrd, EnumIter, Clone, Copy, Debug, Display, Hash)]
 pub enum Rank {
     Flag = 0,

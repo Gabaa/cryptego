@@ -5,8 +5,8 @@ use crate::{
     commit::CommitmentScheme,
     game::GameError,
     model::{
-        BattleOutcome, CommitmentContext, EnemyPiece, FriendlyPiece, GameContext, Move, Piece,
-        Player, Position, Rank,
+        CommitmentContext, EnemyPiece, FriendlyPiece, GameContext, Move, PeerMove, Piece, Player,
+        Position, Rank,
     },
     protocol::Protocol,
     transport::{Message, Transport, TransportRecvError, TransportSendError},
@@ -32,20 +32,18 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
         Ok(())
     }
 
-    pub async fn receive_move(&mut self) -> Result<Move, PlayError> {
+    pub async fn receive_move(&mut self) -> Result<PeerMove, PlayError> {
         info_span!("Receiving move");
-        let (origin, destination) = match self.transport.recv().await {
-            Ok(Message::Move(origin, destination)) => (origin, destination),
-            Ok(Message::Concede) => todo!(),
-            Ok(_) => {
-                return Err(PlayError::WrongMessageReceived(
-                    "Expected peer to send Move or Concede",
-                ));
+        match self.transport.recv().await {
+            Ok(Message::Move(origin, destination)) => {
+                Ok(PeerMove::Move(Move::new(origin, destination, Player::Peer)))
             }
-            Err(err) => return Err(err)?,
-        };
-
-        Ok(Move::new(origin, destination, Player::Peer))
+            Ok(Message::Concede) => Ok(PeerMove::Concede),
+            Ok(_) => Err(PlayError::WrongMessageReceived(
+                "Expected peer to send Move or Concede",
+            )),
+            Err(err) => Err(err)?,
+        }
     }
 
     pub async fn open_move(&mut self, piece: &FriendlyPiece<CS>) -> Result<(), PlayError> {
@@ -189,19 +187,6 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
 
         Ok(())
     }
-}
-
-pub enum PlayOutput {
-    Move,
-    Battle {
-        outcome: BattleOutcome,
-        enemy_rank: Rank,
-    },
-}
-
-pub struct MoveOutput {
-    pub origin: Position,
-    pub destination: Position,
 }
 
 #[derive(Debug, thiserror::Error)]

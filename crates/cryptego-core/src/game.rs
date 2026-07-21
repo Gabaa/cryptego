@@ -6,7 +6,7 @@ use crate::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{
         BattleOutcome, CommitmentContext, GameContext, Move, MoveLegalityCondition,
-        MoveLegalityError, Piece, Player,
+        MoveLegalityError, PeerMove, Piece, Player,
     },
     protocol::{Protocol, play::PlayError},
     transport::Transport,
@@ -42,7 +42,10 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
     }
 
     /// Receive a move from the peer.
-    pub async fn wait_for_peer_move(&mut self, ctx: &GameContext<CS>) -> Result<Move, GameError> {
+    pub async fn receive_peer_move(
+        &mut self,
+        ctx: &GameContext<CS>,
+    ) -> Result<PeerMove, GameError> {
         info!("Waiting for peer to send a move.");
         if ctx.player_in_turn != Player::Peer {
             return Err(GameError::NotInTurn(Player::Peer));
@@ -400,7 +403,12 @@ mod tests {
                 queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
             }
 
-            let mv = game.wait_for_peer_move(&game_ctx).await.unwrap();
+            let mv = game
+                .receive_peer_move(&game_ctx)
+                .await
+                .unwrap()
+                .into_move()
+                .unwrap();
             game.move_piece(&mut game_ctx, mv).await.unwrap();
 
             assert!(game_ctx.piece_at(Position(0, 9)).is_none());
@@ -427,7 +435,7 @@ mod tests {
         );
 
         assert!(matches!(
-            game.wait_for_peer_move(&game_ctx).await,
+            game.receive_peer_move(&game_ctx).await,
             Err(GameError::NotInTurn(Player::Peer))
         ));
     }
@@ -504,9 +512,11 @@ mod tests {
             ));
         }
 
-        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
+        let mv = timeout(Duration::from_secs(10), game.receive_peer_move(&game_ctx))
             .await
             .unwrap()
+            .unwrap()
+            .into_move()
             .unwrap();
         game.move_piece(&mut game_ctx, mv).await.unwrap();
 
@@ -549,9 +559,11 @@ mod tests {
             queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
         }
 
-        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
+        let mv = timeout(Duration::from_secs(10), game.receive_peer_move(&game_ctx))
             .await
             .unwrap()
+            .unwrap()
+            .into_move()
             .unwrap();
         game.move_piece(&mut game_ctx, mv).await.unwrap();
 
@@ -792,12 +804,11 @@ mod tests {
             queue.push_back(Message::Concede);
         }
 
-        let mv = timeout(Duration::from_secs(10), game.wait_for_peer_move(&game_ctx))
-            .await
-            .unwrap()
-            .unwrap();
-        game.move_piece(&mut game_ctx, mv).await.unwrap();
+        let peer_move = game.receive_peer_move(&game_ctx).await.unwrap();
+        assert!(peer_move.is_concede());
 
+        // TODO: this has to be done manually right now. find a way to make it more ergonomic.
+        game_ctx.peer_concedes();
         std::assert_matches!(game_ctx.winner(), Some(Player::Local));
     }
 }

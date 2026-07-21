@@ -3,7 +3,7 @@ use std::{net::SocketAddr, sync::Arc};
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
     game::{GameEngine, GameError},
-    model::{GameContext, Move, Player},
+    model::{GameContext, Move, PeerMove, Player},
     protocol::{Protocol, setup::SetupError},
     transport::TransportRecvError,
 };
@@ -171,16 +171,25 @@ impl WorkerState {
                             // TODO: Select to enable cancelling.
                             info!("Waiting for peer to move.");
                             let ctx = game_ctx.read().await;
-                            let mv = game.wait_for_peer_move(&ctx).await?;
+                            let peer_move = game.receive_peer_move(&ctx).await?;
                             drop(ctx);
 
-                            let mut ctx = game_ctx.write().await;
-                            if let Err(err) = game.move_piece(&mut ctx, mv).await {
-                                warn!("Peer move failed. {err}");
-                                tx_event.send(Event::InvalidMove(err)).await?;
+                            match peer_move {
+                                PeerMove::Move(mv) => {
+                                    let mut ctx = game_ctx.write().await;
+                                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                                        warn!("Peer move failed. {err}");
+                                        tx_event.send(Event::InvalidMove(err)).await?;
+                                    } else {
+                                        info!("Peer move success!")
+                                    }
+                                }
+                                PeerMove::Concede => {
+                                    let mut ctx = game_ctx.write().await;
+                                    ctx.peer_concedes();
+                                    info!("Peer conceded!");
+                                }
                             }
-
-                            info!("Peer move success!")
                         }
                     }
                 }

@@ -3,6 +3,11 @@ name = "cryptego"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.bundle]
+name = "Cryptego"
+identifier = "dk.gabaa.cryptego"
+category = "public.app-category.board-games"
+
 [features]
 debug_client = []
 

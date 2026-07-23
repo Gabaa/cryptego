@@ -22,7 +22,7 @@ pub struct GameContext<CS: CommitmentScheme> {
     pub player_in_turn: Player,
     pub pieces: HashMap<Position, Piece<CS>>,
     captured_pieces: Vec<Piece<CS>>,
-    has_peer_conceded: bool,
+    conceded_player: Option<Player>,
 }
 
 impl<CS: CommitmentScheme> GameContext<CS> {
@@ -31,7 +31,7 @@ impl<CS: CommitmentScheme> GameContext<CS> {
             player_in_turn,
             pieces,
             captured_pieces: Vec::new(),
-            has_peer_conceded: false,
+            conceded_player: None,
         }
     }
 
@@ -46,32 +46,26 @@ impl<CS: CommitmentScheme> GameContext<CS> {
         }
     }
 
-    pub fn peer_concedes(&mut self) {
-        self.has_peer_conceded = true;
+    pub fn player_concedes(&mut self, player: Player) {
+        self.conceded_player = Some(player);
     }
 
     /// Check if one player has won, and if so, return that player.
     ///
     /// When this returns a value, the game is over.
     pub fn winner(&self) -> Option<Player> {
-        // 1) If I have captured the peer's flag or the peer has conceded, I win!
-        if self.is_enemy_flag_captured() || self.has_peer_conceded {
+        // 1) If any player has conceded, the other player wins!
+        if let Some(player) = self.conceded_player {
+            return Some(player.other_player());
+        }
+
+        // 2) If I have captured the peer's flag, I win!
+        if self.is_enemy_flag_captured() {
             return Some(Player::Local);
         }
 
-        // 2) If my flag has been captured, the peer wins.
+        // 3) If my flag has been captured, the peer wins.
         if self.is_friendly_flag_captured() {
-            return Some(Player::Peer);
-        };
-
-        // 3) If it is my turn and I have no movable pieces, the peer wins.
-        if self.player_in_turn == Player::Local
-            && !self
-                .pieces
-                .values()
-                .flat_map(Piece::friendly)
-                .any(|p| p.rank.can_move())
-        {
             return Some(Player::Peer);
         };
 

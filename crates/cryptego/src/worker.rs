@@ -190,7 +190,7 @@ impl WorkerState {
                                 }
                                 PeerMove::Concede => {
                                     let mut ctx = game_ctx.write().await;
-                                    ctx.peer_concedes();
+                                    ctx.player_concedes(Player::Peer);
                                     info!("Peer conceded!");
                                 }
                             }

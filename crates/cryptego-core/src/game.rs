@@ -31,12 +31,26 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         }
     }
 
+    /// Concede the game. This must be invoked when there are no more movable pieces.
+    pub async fn concede(&mut self, ctx: &mut GameContext<CS>) -> Result<(), GameError> {
+        // TODO: it is problematic that the client MUST call this for the game to end.
+        //       what if my client just disconnects when the game should have ended?
+        //       it feels like the peer disconnecting should be shown as a win.
+        self.protocol.concede().await?;
+        ctx.player_concedes(Player::Local);
+        Ok(())
+    }
+
     /// Perform the given move.
     pub async fn move_piece(
         &mut self,
         ctx: &mut GameContext<CS>,
         mv: Move,
     ) -> Result<(), GameError> {
+        if ctx.winner().is_some() {
+            return Err(GameError::GameIsOver);
+        }
+
         info!("Moving a piece for {}", mv.acting_player);
         handle_move(ctx, &mut self.protocol, &self.commit_ctx, mv).await
     }
@@ -46,10 +60,15 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
         &mut self,
         ctx: &GameContext<CS>,
     ) -> Result<PeerMove, GameError> {
-        info!("Waiting for peer to send a move.");
+        if ctx.winner().is_some() {
+            return Err(GameError::GameIsOver);
+        }
+
         if ctx.player_in_turn != Player::Peer {
             return Err(GameError::NotInTurn(Player::Peer));
         }
+
+        info!("Waiting for peer to send a move.");
 
         Ok(self.protocol.receive_move().await?)
     }
@@ -229,6 +248,8 @@ pub enum GameError {
     Play(#[from] PlayError),
     #[error("Attempted to move a non-scout piece multiple spaces: player {0}")]
     CannotMoveNonScoutMultipleSpaces(Player),
+    #[error("The game is over.")]
+    GameIsOver,
 }
 
 #[cfg(test)]
@@ -248,12 +269,6 @@ mod tests {
     };
 
     use super::*;
-
-    /* TODO test list
-     * - lose when flag is captured
-     * - lose when no pieces can move
-     * - cannot move when game is won
-     */
 
     type GameContext = model::GameContext<TestCommitmentScheme>;
     type MessageQueue = Arc<Mutex<VecDeque<Message<TestCommitmentScheme>>>>;
@@ -769,6 +784,9 @@ mod tests {
         game.move_piece(&mut game_ctx, mv).await.unwrap();
 
         std::assert_matches!(game_ctx.winner(), Some(Player::Local));
+
+        let err = game.receive_peer_move(&game_ctx).await.unwrap_err();
+        std::assert_matches!(err, GameError::GameIsOver);
     }
 
     #[tokio::test]
@@ -808,7 +826,75 @@ mod tests {
         assert!(peer_move.is_concede());
 
         // TODO: this has to be done manually right now. find a way to make it more ergonomic.
-        game_ctx.peer_concedes();
+        game_ctx.player_concedes(Player::Peer);
         std::assert_matches!(game_ctx.winner(), Some(Player::Local));
+    }
+
+    #[tokio::test]
+    async fn lose_when_enemy_captures_flag() {
+        let (mut game_ctx, message_queue, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Flag)),
+                (Position(1, 9), enemy_piece(Rank::Scout)),
+            ],
+            false,
+        );
+
+        {
+            let mut queue = message_queue.lock().await;
+            queue.push_back(Message::Move(Position(1, 9), Position(1, 0)));
+            queue.push_back(Message::Opening(TestCommitmentValue::from(true), ()));
+            queue.push_back(Message::Opening(
+                TestCommitmentValue::from(Rank::Scout as u32),
+                (),
+            ));
+        }
+
+        let mv = game
+            .receive_peer_move(&game_ctx)
+            .await
+            .unwrap()
+            .into_move()
+            .unwrap();
+        game.move_piece(&mut game_ctx, mv).await.unwrap();
+
+        std::assert_matches!(game_ctx.winner(), Some(Player::Peer));
+
+        let mv = Move::new(Position(0, 0), Position(0, 9), Player::Local);
+        let err = game.move_piece(&mut game_ctx, mv).await.unwrap_err();
+        std::assert_matches!(err, GameError::GameIsOver);
+    }
+
+    #[tokio::test]
+    async fn lose_when_conceding() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(0, 0), friendly_piece(Rank::Scout)),
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Spy)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        game.concede(&mut game_ctx).await.unwrap();
+        std::assert_matches!(game_ctx.winner(), Some(Player::Peer));
+    }
+
+    #[tokio::test]
+    async fn lose_when_no_pieces_are_movable() {
+        let (mut game_ctx, _, mut game) = setup_test(
+            [
+                (Position(1, 0), friendly_piece(Rank::Flag)),
+                (Position(0, 9), enemy_piece(Rank::Spy)),
+                (Position(1, 9), enemy_piece(Rank::Flag)),
+            ],
+            true,
+        );
+
+        game.concede(&mut game_ctx).await.unwrap();
+        std::assert_matches!(game_ctx.winner(), Some(Player::Peer));
     }
 }

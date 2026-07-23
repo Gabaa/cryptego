@@ -51,6 +51,7 @@ fn main() -> anyhow::Result<()> {
 
 struct CryptegoApp {
     state: AppState,
+    pending_toasts: VecDeque<Toast>,
     worker: WorkerHandle,
 }
 
@@ -72,7 +73,6 @@ enum AppState {
     // Setup completed, ready for play.
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
-        pending_toasts: VecDeque<Toast>,
     },
     #[cfg(feature = "debug_client")]
     Debug {
@@ -84,6 +84,7 @@ impl CryptegoApp {
     fn new(_cc: &eframe::CreationContext, worker: WorkerHandle) -> CryptegoApp {
         CryptegoApp {
             state: AppState::Initial,
+            pending_toasts: VecDeque::new(),
             worker,
         }
     }
@@ -94,6 +95,10 @@ impl eframe::App for CryptegoApp {
         let mut toasts = Toasts::new()
             .anchor(egui::Align2::CENTER_TOP, (0.0, 10.0)) // 10 units from the bottom right corner
             .direction(egui::Direction::TopDown);
+
+        while let Some(toast) = self.pending_toasts.pop_front() {
+            toasts.add(toast);
+        }
 
         match &mut self.state {
             AppState::Initial => {
@@ -223,19 +228,12 @@ impl eframe::App for CryptegoApp {
                     })
                 });
             }
-            AppState::Play {
-                game_ctx,
-                pending_toasts,
-            } => {
+            AppState::Play { game_ctx } => {
                 let game_ctx = game_ctx.blocking_read();
                 egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.heading(format!("Player in turn: {}", game_ctx.player_in_turn));
                     Board::new("board", &game_ctx, &mut self.worker).show(ui);
                 });
-
-                while let Some(toast) = pending_toasts.pop_front() {
-                    toasts.add(toast);
-                }
             }
             #[cfg(feature = "debug_client")]
             AppState::Debug { game_ctx } => {
@@ -269,30 +267,36 @@ impl eframe::App for CryptegoApp {
                         _ => (),
                     },
                     AppState::Join { .. } => todo!(),
-                    AppState::Connecting => {
-                        let Event::ConnectedToPeer(addr) = event else {
-                            panic!("expected to connect to peer");
-                        };
-
-                        info!("connected to peer {addr}");
-
-                        self.state = AppState::Connected;
-                    }
+                    AppState::Connecting => match event {
+                        Event::ConnectedToPeer(addr) => {
+                            info!("connected to peer {addr}");
+                            self.state = AppState::Connected;
+                        }
+                        Event::FailedToConnectToPeer(addr) => {
+                            self.pending_toasts.push_back(Toast {
+                                kind: ToastKind::Warning,
+                                text: format!("Failed to connect to address '{addr}'.").into(),
+                                options: ToastOptions::default()
+                                    .duration_in_seconds(2.0)
+                                    .show_progress(true),
+                                ..Default::default()
+                            });
+                            self.state = AppState::Join { addr };
+                        }
+                        _ => panic!("expected to connect to peer"),
+                    },
                     AppState::Connected => match event {
                         Event::PeerDisconnected => {
                             self.state = AppState::Initial;
                         }
                         Event::ReadyToPlay(game_ctx) => {
-                            self.state = AppState::Play {
-                                game_ctx,
-                                pending_toasts: VecDeque::new(),
-                            };
+                            self.state = AppState::Play { game_ctx };
                         }
                         _ => panic!("expected to be ready to play, was {event:?}"),
                     },
-                    AppState::Play { pending_toasts, .. } => match event {
+                    AppState::Play { .. } => match event {
                         Event::PeerDisconnected => todo!(),
-                        Event::InvalidMove(game_error) => pending_toasts.push_back(Toast {
+                        Event::InvalidMove(game_error) => self.pending_toasts.push_back(Toast {
                             kind: ToastKind::Warning,
                             text: game_error.to_string().into(),
                             options: ToastOptions::default()

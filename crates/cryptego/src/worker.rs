@@ -64,6 +64,7 @@ pub enum Command {
 pub enum Event {
     Listening(SocketAddr),
     ConnectedToPeer(SocketAddr),
+    FailedToConnectToPeer(String),
     PeerDisconnected,
     ReadyToPlay(Arc<RwLock<GameContext<PedersenCommitment>>>),
     InvalidMove(GameError),
@@ -235,17 +236,25 @@ async fn connect(
     remote_addr: String,
 ) -> anyhow::Result<WorkerState> {
     // Connect to remote address.
-    let stream = match TcpStream::connect(remote_addr).await {
-        Ok(stream) => stream,
-        Err(err) => todo!("error: {err}"),
-    };
+    match TcpStream::connect(&remote_addr).await {
+        Ok(stream) => {
+            // Notify main thread that we have connected to a peer.
+            let remote_addr = stream.peer_addr()?;
+            tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
 
-    // Notify main thread that we have connected to a peer.
-    let remote_addr = stream.peer_addr()?;
-    tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
+            Ok(WorkerState::Connected {
+                stream,
+                is_starting_player: false,
+            })
+        }
+        Err(err) => {
+            warn!("Failed to connect to peer: {}", err);
 
-    Ok(WorkerState::Connected {
-        stream,
-        is_starting_player: false,
-    })
+            tx_event
+                .send(Event::FailedToConnectToPeer(remote_addr))
+                .await?;
+
+            Ok(WorkerState::Idle)
+        }
+    }
 }

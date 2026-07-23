@@ -229,6 +229,7 @@ impl eframe::App for CryptegoApp {
             } => {
                 let game_ctx = game_ctx.blocking_read();
                 egui::CentralPanel::default().show_inside(ui, |ui| {
+                    ui.heading(format!("Player in turn: {}", game_ctx.player_in_turn));
                     Board::new("board", &game_ctx, &mut self.worker).show(ui);
                 });
 

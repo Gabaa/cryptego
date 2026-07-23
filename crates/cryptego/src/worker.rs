@@ -164,7 +164,10 @@ impl WorkerState {
                                         tx_event.send(Event::InvalidMove(err)).await?;
                                     };
                                 }
-                                _ => todo!("expected move"),
+                                Some(_) => todo!("expected move"),
+                                None => {
+                                    anyhow::bail!("Command channel closed.");
+                                }
                             }
                         }
                         Player::Peer => {

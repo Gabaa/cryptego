@@ -46,32 +46,35 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
         ui.scope(|ui| {
             ui.visuals_mut().widgets.inactive.bg_fill = Color32::TRANSPARENT;
 
-            Grid::new(self.id.with("grid")).show(ui, |ui| {
-                for row in 0..10 {
-                    for col in 0..10 {
-                        let position = Position(row, col);
-                        let (_, dropped_payload) = ui.dnd_drop_zone::<Position, _>(frame, |ui| {
-                            ui.set_min_size(Vec2::splat(space_size));
+            ui.add_enabled_ui(self.game_ctx.player_in_turn == Player::Local, |ui| {
+                Grid::new(self.id.with("grid")).show(ui, |ui| {
+                    for row in 0..10 {
+                        for col in 0..10 {
+                            let position = Position(row, col);
+                            let (_, dropped_payload) =
+                                ui.dnd_drop_zone::<Position, _>(frame, |ui| {
+                                    ui.set_min_size(Vec2::splat(space_size));
 
-                            if let Some(piece) = self.game_ctx.piece_at(position) {
-                                ui.dnd_drag_source(
-                                    self.id.with(("piece", position)),
-                                    position,
-                                    |ui| {
-                                        ui.take_available_space();
-                                        ui.add(Piece::from_model(piece, position));
-                                    },
-                                );
+                                    if let Some(piece) = self.game_ctx.piece_at(position) {
+                                        ui.dnd_drag_source(
+                                            self.id.with(("piece", position)),
+                                            position,
+                                            |ui| {
+                                                ui.take_available_space();
+                                                ui.add(Piece::from_model(piece, position));
+                                            },
+                                        );
+                                    }
+                                });
+
+                            if let Some(dropped_payload) = dropped_payload {
+                                origin = Some(*dropped_payload);
+                                destination = Some(position);
                             }
-                        });
-
-                        if let Some(dropped_payload) = dropped_payload {
-                            origin = Some(*dropped_payload);
-                            destination = Some(position);
                         }
+                        ui.end_row();
                     }
-                    ui.end_row();
-                }
+                });
             });
         });
 
@@ -119,13 +122,15 @@ impl Piece {
 
 impl Widget for Piece {
     fn ui(self, ui: &mut Ui) -> Response {
+        let bg = ui.visuals().extreme_bg_color;
+
         let rect = ui.available_rect_before_wrap();
 
         let painter = ui.painter_at(rect);
         painter.rect(
             rect,
             5.0,
-            Color32::BLACK.lerp_to_gamma(self.color, 0.2),
+            bg.lerp_to_gamma(self.color, 0.3),
             (1.0, ui.visuals().text_color()),
             StrokeKind::Inside,
         );

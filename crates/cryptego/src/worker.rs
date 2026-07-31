@@ -94,6 +94,10 @@ pub enum WorkerState {
         stream: TcpStream,
         is_starting_player: bool,
     },
+    Playing {
+        game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
+        game: Box<GameEngine<PedersenCommitment, TcpTransport<PedersenCommitment>>>,
+    },
 }
 
 impl WorkerState {
@@ -146,57 +150,60 @@ impl WorkerState {
                 let game_ctx = Arc::new(RwLock::new(game_ctx));
                 tx_event.send(Event::ReadyToPlay(game_ctx.clone())).await?;
 
-                let mut game = GameEngine::new(protocol, commit_ctx);
+                let game = Box::new(GameEngine::new(protocol, commit_ctx));
 
-                loop {
-                    let ctx = game_ctx.read().await;
-                    let player_in_turn = ctx.player_in_turn;
-                    drop(ctx);
+                Ok(WorkerState::Playing { game, game_ctx })
+            }
+            WorkerState::Playing { mut game, game_ctx } => {
+                let ctx = game_ctx.read().await;
+                let player_in_turn = ctx.player_in_turn;
+                drop(ctx);
 
-                    match player_in_turn {
-                        Player::Local => {
-                            // TODO: Select to enable cancelling.
-                            match rx_cmd.recv().await {
-                                Some(Command::Move(mv)) => {
-                                    info!("Player made a move.");
-                                    let mut ctx = game_ctx.write().await;
-                                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
-                                        warn!("Move failed. {err}");
-                                        tx_event.send(Event::InvalidMove(err)).await?;
-                                    };
-                                }
-                                Some(_) => todo!("expected move"),
-                                None => {
-                                    anyhow::bail!("Command channel closed.");
-                                }
+                match player_in_turn {
+                    Player::Local => {
+                        // TODO: Select to enable cancelling.
+                        match rx_cmd.recv().await {
+                            Some(Command::Move(mv)) => {
+                                info!("Player made a move.");
+                                let mut ctx = game_ctx.write().await;
+                                if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                                    warn!("Move failed. {err}");
+                                    tx_event.send(Event::InvalidMove(err)).await?;
+                                };
+                            }
+                            Some(_) => todo!("expected move"),
+                            None => {
+                                anyhow::bail!("Command channel closed.");
                             }
                         }
-                        Player::Peer => {
-                            // TODO: Select to enable cancelling.
-                            info!("Waiting for peer to move.");
-                            let ctx = game_ctx.read().await;
-                            let peer_move = game.receive_peer_move(&ctx).await?;
-                            drop(ctx);
+                    }
+                    Player::Peer => {
+                        // TODO: Select to enable cancelling.
+                        info!("Waiting for peer to move.");
+                        let ctx = game_ctx.read().await;
+                        let peer_move = game.receive_peer_move(&ctx).await?;
+                        drop(ctx);
 
-                            match peer_move {
-                                PeerMove::Move(mv) => {
-                                    let mut ctx = game_ctx.write().await;
-                                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
-                                        warn!("Peer move failed. {err}");
-                                        tx_event.send(Event::InvalidMove(err)).await?;
-                                    } else {
-                                        info!("Peer move success!")
-                                    }
+                        match peer_move {
+                            PeerMove::Move(mv) => {
+                                let mut ctx = game_ctx.write().await;
+                                if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                                    warn!("Peer move failed. {err}");
+                                    tx_event.send(Event::InvalidMove(err)).await?;
+                                } else {
+                                    info!("Peer move success!")
                                 }
-                                PeerMove::Concede => {
-                                    let mut ctx = game_ctx.write().await;
-                                    ctx.player_concedes(Player::Peer);
-                                    info!("Peer conceded!");
-                                }
+                            }
+                            PeerMove::Concede => {
+                                let mut ctx = game_ctx.write().await;
+                                ctx.player_concedes(Player::Peer);
+                                info!("Peer conceded!");
                             }
                         }
                     }
                 }
+
+                Ok(WorkerState::Playing { game_ctx, game })
             }
         }
     }

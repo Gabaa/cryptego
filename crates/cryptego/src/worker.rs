@@ -77,7 +77,7 @@ async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Send
         worker_state = match worker_state.work(&mut rx_cmd, &tx_event).await {
             Ok(worker_state) => worker_state,
             Err(err) => {
-                warn!("{err}");
+                error!("Worker stopping. {err}");
                 return;
             }
         };

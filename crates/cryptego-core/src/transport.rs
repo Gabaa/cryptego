@@ -31,7 +31,7 @@ pub enum TransportRecvError {
     ReceiveFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("deserialization error: {0}")]
     DeserializeFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
-    #[error("peer disconnected")]
+    #[error("Peer disconnected.")]
     PeerDisconnected,
 }
 

@@ -258,7 +258,7 @@ impl eframe::App for CryptegoApp {
                     AppState::Host => todo!(),
                     AppState::HostListening { listen_addr } => match event {
                         Event::Listening(addr) => {
-                            *listen_addr = Some(format!("{}", addr));
+                            *listen_addr = Some(addr.to_string());
                         }
                         Event::ConnectedToPeer(remote_addr) => {
                             info!("Peer {} connected.", remote_addr);

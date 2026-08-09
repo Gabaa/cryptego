@@ -1,14 +1,13 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::sync::Arc;
 
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
     game::{GameEngine, GameError},
     model::{GameContext, Move, PeerMove, Player},
     protocol::{Protocol, setup::SetupError},
-    transport::TransportRecvError,
+    transport::{Transport, TransportConnector, TransportListener, TransportRecvError},
 };
 use tokio::{
-    net::{TcpListener, TcpStream},
     runtime::Builder,
     sync::{
         RwLock,
@@ -20,7 +19,10 @@ use tokio::{
 };
 use tracing::{error, info, warn};
 
-use crate::{DEFAULT_PIECE_SETUP, transport::tcp::TcpTransport};
+use crate::{
+    DEFAULT_PIECE_SETUP,
+    transport::tcp::{TcpTransport, TcpTransportConnector, TcpTransportListener},
+};
 
 pub struct WorkerHandle {
     tx_cmd: mpsc::Sender<Command>,
@@ -62,8 +64,8 @@ pub enum Command {
 
 #[derive(Debug)]
 pub enum Event {
-    Listening(SocketAddr),
-    ConnectedToPeer(SocketAddr),
+    Listening(String),
+    ConnectedToPeer(String),
     FailedToConnectToPeer(String),
     PeerDisconnected,
     ReadyToPlay(Arc<RwLock<GameContext<PedersenCommitment>>>),
@@ -84,14 +86,15 @@ async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Send
     }
 }
 
+#[expect(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum WorkerState {
     Idle,
     Listening {
-        listener: TcpListener,
+        listener: TcpTransportListener<PedersenCommitment>,
     },
     Connected {
-        stream: TcpStream,
+        transport: TcpTransport<PedersenCommitment>,
         is_starting_player: bool,
     },
     Playing {
@@ -112,12 +115,22 @@ impl WorkerState {
                 Some(Command::Connect(remote_addr)) => connect(tx_event, remote_addr).await,
                 ev => todo!("expected StartListening or Connect, got {ev:?}"),
             },
-            WorkerState::Listening { ref listener } => listen(tx_event, listener).await,
+            WorkerState::Listening { listener } => match listener.accept().await {
+                Ok(transport) => {
+                    tx_event
+                        .send(Event::ConnectedToPeer(transport.peer_addr()))
+                        .await?;
+                    Ok(WorkerState::Connected {
+                        transport,
+                        is_starting_player: true,
+                    })
+                }
+                Err(err) => todo!("error: {err}"),
+            },
             WorkerState::Connected {
-                stream,
+                transport,
                 is_starting_player,
             } => {
-                let transport = TcpTransport::<PedersenCommitment>::new(stream)?;
                 let mut protocol = Protocol::new(transport);
 
                 // Wait for command to run setup.
@@ -211,46 +224,32 @@ impl WorkerState {
 
 async fn start_listening(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<WorkerState> {
     // Start listening for connections.
-    let listener = TcpListener::bind("0.0.0.0:0").await?;
+    let listener = TcpTransportListener::listen("0.0.0.0:0").await?;
 
     // Notify main thread that we have started listening.
-    let addr = listener.local_addr()?;
+    let addr = listener.listen_addr();
     tx_event.send(Event::Listening(addr)).await?;
 
     // Change state.
     Ok(WorkerState::Listening { listener })
 }
 
-async fn listen(
-    tx_event: &mpsc::Sender<Event>,
-    listener: &TcpListener,
-) -> anyhow::Result<WorkerState> {
-    // TODO: Select to enable cancelling.
-    match listener.accept().await {
-        Ok((stream, remote_addr)) => {
-            tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
-            Ok(WorkerState::Connected {
-                stream,
-                is_starting_player: true,
-            })
-        }
-        Err(err) => todo!("error: {err}"),
-    }
-}
-
 async fn connect(
     tx_event: &mpsc::Sender<Event>,
     remote_addr: String,
 ) -> anyhow::Result<WorkerState> {
+    let tc = TcpTransportConnector::new(&remote_addr);
+
     // Connect to remote address.
-    match TcpStream::connect(&remote_addr).await {
-        Ok(stream) => {
+    match tc.connect().await {
+        Ok(transport) => {
             // Notify main thread that we have connected to a peer.
-            let remote_addr = stream.peer_addr()?;
-            tx_event.send(Event::ConnectedToPeer(remote_addr)).await?;
+            tx_event
+                .send(Event::ConnectedToPeer(transport.peer_addr()))
+                .await?;
 
             Ok(WorkerState::Connected {
-                stream,
+                transport,
                 is_starting_player: false,
             })
         }

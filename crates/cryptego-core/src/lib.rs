@@ -53,6 +53,10 @@ mod testutils {
         async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
             Ok(())
         }
+
+        fn peer_addr(&self) -> String {
+            "hello!".to_owned()
+        }
     }
 
     #[derive(Debug, Default)]

@@ -6,7 +6,7 @@ use cryptego_core::{
     transport::{Message, Transport, TransportRecvError, TransportSendError},
 };
 use tokio::{
-    sync::mpsc::{channel, Receiver, Sender},
+    sync::mpsc::{Receiver, Sender, channel},
     time::timeout,
 };
 
@@ -73,5 +73,9 @@ impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))?;
 
         Ok(())
+    }
+
+    fn peer_addr(&self) -> String {
+        "hello!".to_owned()
     }
 }

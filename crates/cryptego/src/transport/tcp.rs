@@ -1,14 +1,20 @@
-use std::marker::PhantomData;
+use std::{
+    marker::PhantomData,
+    net::{SocketAddr, ToSocketAddrs},
+};
 
 use async_trait::async_trait;
 use cryptego_core::{
     commit::CommitmentScheme,
-    transport::{Message, Transport, TransportRecvError, TransportSendError},
+    transport::{
+        Message, Transport, TransportConnectError, TransportConnector, TransportListener,
+        TransportRecvError, TransportSendError,
+    },
 };
 use futures::SinkExt;
 use tokio::net::{
+    TcpListener, TcpStream,
     tcp::{OwnedReadHalf, OwnedWriteHalf},
-    TcpStream,
 };
 use tokio_stream::StreamExt;
 use tokio_util::{
@@ -18,14 +24,78 @@ use tokio_util::{
 use tracing::error;
 
 #[derive(Debug)]
+pub struct TcpTransportListener<CS: CommitmentScheme> {
+    listener: TcpListener,
+    phantom: PhantomData<CS>,
+}
+
+#[async_trait]
+impl<CS: CommitmentScheme> TransportListener<CS> for TcpTransportListener<CS> {
+    type Output = TcpTransport<CS>;
+    type TransportListenerConfig = &'static str;
+
+    async fn listen(socket_addr: &'static str) -> Result<Self, TransportConnectError> {
+        let listener = TcpListener::bind(socket_addr).await?;
+        Ok(TcpTransportListener {
+            listener,
+            phantom: PhantomData,
+        })
+    }
+
+    async fn accept(self) -> Result<Self::Output, TransportConnectError> {
+        match self.listener.accept().await {
+            Ok((stream, remote_addr)) => Ok(TcpTransport::new(stream, remote_addr)?),
+            Err(err) => todo!("Error while accepting connection: {err}"),
+        }
+    }
+
+    fn listen_addr(&self) -> String {
+        self.listener
+            .local_addr()
+            .expect("should not fail to get local address")
+            .to_string()
+    }
+}
+
+#[derive(Debug)]
+pub struct TcpTransportConnector<CS: CommitmentScheme> {
+    remote_addr: SocketAddr,
+    phantom: PhantomData<CS>,
+}
+
+impl<CS: CommitmentScheme> TcpTransportConnector<CS> {
+    pub fn new(remote_addrs: impl ToSocketAddrs) -> TcpTransportConnector<CS> {
+        if let Some(remote_addr) = remote_addrs.to_socket_addrs().unwrap().next() {
+            return TcpTransportConnector {
+                remote_addr,
+                phantom: PhantomData,
+            };
+        }
+
+        todo!("no socket addresses")
+    }
+}
+
+#[async_trait]
+impl<CS: CommitmentScheme> TransportConnector<CS> for TcpTransportConnector<CS> {
+    type Output = TcpTransport<CS>;
+
+    async fn connect(self) -> Result<Self::Output, TransportConnectError> {
+        let stream = TcpStream::connect(&self.remote_addr).await?;
+        Ok(TcpTransport::new(stream, self.remote_addr)?)
+    }
+}
+
+#[derive(Debug)]
 pub struct TcpTransport<CS: CommitmentScheme> {
     reader: FramedRead<OwnedReadHalf, LengthDelimitedCodec>,
     writer: FramedWrite<OwnedWriteHalf, LengthDelimitedCodec>,
+    remote_addr: SocketAddr,
     phantom: PhantomData<CS>,
 }
 
 impl<CS: CommitmentScheme> TcpTransport<CS> {
-    pub fn new(stream: TcpStream) -> Result<Self, std::io::Error> {
+    pub fn new(stream: TcpStream, remote_addr: SocketAddr) -> Result<Self, std::io::Error> {
         stream.set_nodelay(true)?;
 
         let (reader, writer) = stream.into_split();
@@ -35,6 +105,7 @@ impl<CS: CommitmentScheme> TcpTransport<CS> {
         Ok(TcpTransport {
             reader,
             writer,
+            remote_addr,
             phantom: PhantomData,
         })
     }
@@ -66,6 +137,10 @@ impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
             .send(Bytes::from(bytes))
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
+    }
+
+    fn peer_addr(&self) -> String {
+        self.remote_addr.to_string()
     }
 }
 

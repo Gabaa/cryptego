@@ -4,10 +4,30 @@ use serde::{Deserialize, Serialize};
 use crate::{commit::CommitmentScheme, model::Position, protocol::poscv::VerifierChoice};
 
 #[async_trait]
+pub trait TransportListener<CS: CommitmentScheme>: Sized {
+    type Output: Transport<CS>;
+    type TransportListenerConfig;
+
+    async fn listen(cfg: Self::TransportListenerConfig) -> Result<Self, TransportConnectError>;
+    async fn accept(self) -> Result<Self::Output, TransportConnectError>;
+
+    fn listen_addr(&self) -> String;
+}
+
+#[async_trait]
+pub trait TransportConnector<CS: CommitmentScheme>: Sized {
+    type Output: Transport<CS>;
+
+    async fn connect(self) -> Result<Self::Output, TransportConnectError>;
+}
+
+#[async_trait]
 pub trait Transport<CS: CommitmentScheme> {
     async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError>;
     // TODO: make this an impl Into<Message<CS>> if possible
     async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError>;
+
+    fn peer_addr(&self) -> String;
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -21,6 +41,12 @@ pub enum Message<CS: CommitmentScheme> {
     VerifierChoice(VerifierChoice),
     Permutation(Vec<usize>),
     Concede,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TransportConnectError {
+    #[error("IO error: {0}")]
+    IoError(#[from] std::io::Error),
 }
 
 #[derive(Debug, thiserror::Error)]

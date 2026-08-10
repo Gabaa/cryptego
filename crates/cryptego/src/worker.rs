@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
+use anyhow::Context;
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
     game::{GameEngine, GameError},
     model::{GameContext, Move, PeerMove, Player},
-    protocol::{Protocol, setup::SetupError},
-    transport::{Transport, TransportConnector, TransportListener, TransportRecvError},
+    protocol::{Protocol, setup::SetupOutput},
+    transport::{Transport, TransportConnector, TransportListener},
 };
 use tokio::{
     runtime::Builder,
@@ -70,159 +71,146 @@ pub enum Event {
     PeerDisconnected,
     ReadyToPlay(Arc<RwLock<GameContext<PedersenCommitment>>>),
     InvalidMove(GameError),
+    /// The game is finished. The winner can be checked in the GameContext.
+    GameFinished,
+    /// The worker thread has encountered an error and is resetting to the initial state.
+    Reset,
 }
 
-async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
-    let mut worker_state = WorkerState::Idle;
+type TransportImpl = TcpTransport<PedersenCommitment>;
+type SharedGameContext = Arc<RwLock<GameContext<PedersenCommitment>>>;
 
+async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
     loop {
-        worker_state = match worker_state.work(&mut rx_cmd, &tx_event).await {
-            Ok(worker_state) => worker_state,
-            Err(err) => {
-                error!("Worker stopping. {err}");
+        if let Err(err) = handle_session(&mut rx_cmd, &tx_event).await {
+            error!("Worker encountered error: {err}");
+
+            // Send a reset to the main thread. If it fails, the main thread is closed.
+            if tx_event.send(Event::Reset).await.is_err() {
                 return;
             }
         };
     }
 }
 
-#[expect(clippy::large_enum_variant)]
-#[derive(Debug)]
-pub enum WorkerState {
-    Idle,
-    Listening {
-        listener: TcpTransportListener<PedersenCommitment>,
-    },
-    Connected {
-        transport: TcpTransport<PedersenCommitment>,
-        is_starting_player: bool,
-    },
-    Playing {
-        game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
-        game: Box<GameEngine<PedersenCommitment, TcpTransport<PedersenCommitment>>>,
-    },
-}
+async fn handle_session(
+    rx_cmd: &mut mpsc::Receiver<Command>,
+    tx_event: &mpsc::Sender<Event>,
+) -> anyhow::Result<()> {
+    let (transport, is_starting_player) = match rx_cmd.recv().await {
+        Some(Command::StartListening) => (accept_connection(tx_event).await?, true),
+        Some(Command::Connect(remote_addr)) => (connect(tx_event, remote_addr).await?, false),
+        ev => todo!("expected StartListening or Connect, got {ev:?}"),
+    };
 
-impl WorkerState {
-    async fn work(
-        self,
-        rx_cmd: &mut mpsc::Receiver<Command>,
-        tx_event: &mpsc::Sender<Event>,
-    ) -> anyhow::Result<Self> {
-        match self {
-            WorkerState::Idle => match rx_cmd.recv().await {
-                Some(Command::StartListening) => start_listening(tx_event).await,
-                Some(Command::Connect(remote_addr)) => connect(tx_event, remote_addr).await,
-                ev => todo!("expected StartListening or Connect, got {ev:?}"),
-            },
-            WorkerState::Listening { listener } => match listener.accept().await {
-                Ok(transport) => {
-                    tx_event
-                        .send(Event::ConnectedToPeer(transport.peer_addr()))
-                        .await?;
-                    Ok(WorkerState::Connected {
-                        transport,
-                        is_starting_player: true,
-                    })
-                }
-                Err(err) => todo!("error: {err}"),
-            },
-            WorkerState::Connected {
-                transport,
-                is_starting_player,
-            } => {
-                let mut protocol = Protocol::new(transport);
+    let mut protocol = Protocol::new(transport);
 
-                // Wait for command to run setup.
-                // TODO: Pass piece setup in command.
-                match rx_cmd.recv().await {
-                    Some(Command::Setup) => {
-                        info!("Running setup.")
-                    }
-                    _ => todo!("expected Setup"),
-                }
+    let setup_output = perform_setup(rx_cmd, tx_event, &mut protocol, is_starting_player).await?;
 
-                let setup_output = match protocol
-                    .setup(is_starting_player, &DEFAULT_PIECE_SETUP)
-                    .await
-                {
-                    Ok(setup_output) => setup_output,
-                    Err(SetupError::RecvError(TransportRecvError::PeerDisconnected)) => {
-                        info!("Peer disconnected. Restarting worker thread.");
-                        tx_event.send(Event::PeerDisconnected).await?;
-                        return Ok(WorkerState::Idle);
-                    }
-                    Err(err) => {
-                        error!("Setup failed. {err}");
-                        tx_event.send(Event::PeerDisconnected).await?;
-                        return Ok(WorkerState::Idle);
-                    }
-                };
+    let (game_ctx, commit_ctx) = setup_output.to_contexts();
+    let game_ctx = Arc::new(RwLock::new(game_ctx));
+    tx_event.send(Event::ReadyToPlay(game_ctx.clone())).await?;
 
-                let (game_ctx, commit_ctx) = setup_output.to_contexts();
-                let game_ctx = Arc::new(RwLock::new(game_ctx));
-                tx_event.send(Event::ReadyToPlay(game_ctx.clone())).await?;
+    let mut game = GameEngine::new(protocol, commit_ctx);
 
-                let game = Box::new(GameEngine::new(protocol, commit_ctx));
-
-                Ok(WorkerState::Playing { game, game_ctx })
-            }
-            WorkerState::Playing { mut game, game_ctx } => {
-                let ctx = game_ctx.read().await;
-                let player_in_turn = ctx.player_in_turn;
-                drop(ctx);
-
-                match player_in_turn {
-                    Player::Local => {
-                        // TODO: Select to enable cancelling.
-                        match rx_cmd.recv().await {
-                            Some(Command::Move(mv)) => {
-                                info!("Player made a move.");
-                                let mut ctx = game_ctx.write().await;
-                                if let Err(err) = game.move_piece(&mut ctx, mv).await {
-                                    warn!("Move failed. {err}");
-                                    tx_event.send(Event::InvalidMove(err)).await?;
-                                };
-                            }
-                            Some(_) => todo!("expected move"),
-                            None => {
-                                anyhow::bail!("Command channel closed.");
-                            }
-                        }
-                    }
-                    Player::Peer => {
-                        // TODO: Select to enable cancelling.
-                        info!("Waiting for peer to move.");
-                        let ctx = game_ctx.read().await;
-                        let peer_move = game.receive_peer_move(&ctx).await?;
-                        drop(ctx);
-
-                        match peer_move {
-                            PeerMove::Move(mv) => {
-                                let mut ctx = game_ctx.write().await;
-                                if let Err(err) = game.move_piece(&mut ctx, mv).await {
-                                    warn!("Peer move failed. {err}");
-                                    tx_event.send(Event::InvalidMove(err)).await?;
-                                } else {
-                                    info!("Peer move success!")
-                                }
-                            }
-                            PeerMove::Concede => {
-                                let mut ctx = game_ctx.write().await;
-                                ctx.player_concedes(Player::Peer);
-                                info!("Peer conceded!");
-                            }
-                        }
-                    }
-                }
-
-                Ok(WorkerState::Playing { game_ctx, game })
-            }
+    loop {
+        let finished = play(rx_cmd, tx_event, &game_ctx, &mut game).await?;
+        if finished {
+            tx_event.send(Event::GameFinished).await?;
+            return Ok(());
         }
     }
 }
 
-async fn start_listening(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<WorkerState> {
+async fn perform_setup(
+    rx_cmd: &mut mpsc::Receiver<Command>,
+    tx_event: &mpsc::Sender<Event>,
+    protocol: &mut Protocol<PedersenCommitment, TransportImpl>,
+    is_starting_player: bool,
+) -> anyhow::Result<SetupOutput<PedersenCommitment>> {
+    // Wait for command to run setup.
+    // TODO: Pass piece setup in command.
+    match rx_cmd.recv().await {
+        Some(Command::Setup) => {
+            info!("Running setup.")
+        }
+        _ => todo!("expected Setup"),
+    }
+
+    let setup_output = match protocol
+        .setup(is_starting_player, &DEFAULT_PIECE_SETUP)
+        .await
+    {
+        Ok(setup_output) => setup_output,
+        Err(err) => {
+            error!("Setup failed. {err}");
+            tx_event.send(Event::PeerDisconnected).await?;
+            return Err(err).context("Failed to run setup.");
+        }
+    };
+
+    Ok(setup_output)
+}
+
+async fn play(
+    rx_cmd: &mut mpsc::Receiver<Command>,
+    tx_event: &mpsc::Sender<Event>,
+    game_ctx: &SharedGameContext,
+    game: &mut GameEngine<PedersenCommitment, TransportImpl>,
+) -> anyhow::Result<bool> {
+    let ctx = game_ctx.read().await;
+    let player_in_turn = ctx.player_in_turn;
+    drop(ctx);
+
+    match player_in_turn {
+        Player::Local => {
+            // TODO: Select to enable cancelling.
+            match rx_cmd.recv().await {
+                Some(Command::Move(mv)) => {
+                    info!("Player made a move.");
+                    let mut ctx = game_ctx.write().await;
+                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                        warn!("Move failed. {err}");
+                        tx_event.send(Event::InvalidMove(err)).await?;
+                    };
+                }
+                Some(_) => todo!("expected move"),
+                None => {
+                    anyhow::bail!("Command channel closed.");
+                }
+            }
+        }
+        Player::Peer => {
+            // TODO: Select to enable cancelling.
+            info!("Waiting for peer to move.");
+            let ctx = game_ctx.read().await;
+            let peer_move = game.receive_peer_move(&ctx).await?;
+            drop(ctx);
+
+            match peer_move {
+                PeerMove::Move(mv) => {
+                    let mut ctx = game_ctx.write().await;
+                    if let Err(err) = game.move_piece(&mut ctx, mv).await {
+                        warn!("Peer move failed. {err}");
+                        tx_event.send(Event::InvalidMove(err)).await?;
+                    } else {
+                        info!("Peer move success!")
+                    }
+                }
+                PeerMove::Concede => {
+                    let mut ctx = game_ctx.write().await;
+                    ctx.player_concedes(Player::Peer);
+                    info!("Peer conceded!");
+                }
+            }
+        }
+    }
+
+    let ctx = game_ctx.read().await;
+    Ok(ctx.winner().is_some())
+}
+
+async fn accept_connection(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<TransportImpl> {
     // Start listening for connections.
     let listener = TcpTransportListener::listen("0.0.0.0:0").await?;
 
@@ -230,14 +218,22 @@ async fn start_listening(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<Worke
     let addr = listener.listen_addr();
     tx_event.send(Event::Listening(addr)).await?;
 
-    // Change state.
-    Ok(WorkerState::Listening { listener })
+    // Accept a connection.
+    match listener.accept().await {
+        Ok(transport) => {
+            tx_event
+                .send(Event::ConnectedToPeer(transport.peer_addr()))
+                .await?;
+            Ok(transport)
+        }
+        Err(err) => todo!("error: {err}"),
+    }
 }
 
 async fn connect(
     tx_event: &mpsc::Sender<Event>,
     remote_addr: String,
-) -> anyhow::Result<WorkerState> {
+) -> anyhow::Result<TransportImpl> {
     let tc = TcpTransportConnector::new(&remote_addr);
 
     // Connect to remote address.
@@ -248,10 +244,7 @@ async fn connect(
                 .send(Event::ConnectedToPeer(transport.peer_addr()))
                 .await?;
 
-            Ok(WorkerState::Connected {
-                transport,
-                is_starting_player: false,
-            })
+            Ok(transport)
         }
         Err(err) => {
             warn!("Failed to connect to peer: {}", err);
@@ -260,7 +253,7 @@ async fn connect(
                 .send(Event::FailedToConnectToPeer(remote_addr))
                 .await?;
 
-            Ok(WorkerState::Idle)
+            anyhow::bail!("Failed {}", err)
         }
     }
 }

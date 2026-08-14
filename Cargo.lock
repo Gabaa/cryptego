@@ -1122,22 +1122,30 @@ name = "cryptego"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "async-trait",
- "ciborium",
+ "cryptego-backend",
  "cryptego-core",
  "eframe",
  "egui-toast",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "cryptego-backend"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "ciborium",
+ "cryptego-core",
  "futures",
  "iroh",
  "iroh-tickets",
- "rand 0.8.6",
- "serde",
- "thiserror 2.0.18",
  "tokio",
  "tokio-stream",
  "tokio-util",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 use std::hash::Hash;
 
+use cryptego_backend::worker::{Command, WorkerHandle};
 use cryptego_core::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
     model::{self, GameContext, Move, Player, Position},
@@ -7,8 +8,6 @@ use cryptego_core::{
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
 };
-
-use crate::worker::{Command, WorkerHandle};
 
 pub struct Board<'a, 'b, CS: CommitmentScheme> {
     id: Id,

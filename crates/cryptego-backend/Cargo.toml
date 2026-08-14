@@ -1,0 +1,21 @@
+[package]
+name = "cryptego-backend"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cryptego-core = { path = "../cryptego-core" }
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+tokio = { workspace = true, features = ["full"] }
+async-trait = { workspace = true }
+futures = { workspace = true }
+tokio-util = { workspace = true, features = ["codec"] }
+tokio-stream = { workspace = true }
+
+ciborium = { workspace = true }
+
+iroh = { workspace = true }
+iroh-tickets = { workspace = true }

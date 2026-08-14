@@ -1,28 +1,15 @@
-mod transport;
 mod widgets;
-mod worker;
 
 use std::{collections::VecDeque, sync::Arc};
 
-use cryptego_core::{
-    commit::pedersen::PedersenCommitment,
-    model::{
-        GameContext,
-        Rank::{
-            self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
-            Sergeant, Spy,
-        },
-    },
-};
+use cryptego_backend::worker::{Command, Event, WorkerHandle};
+use cryptego_core::{commit::pedersen::PedersenCommitment, model::GameContext};
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 use tokio::sync::RwLock;
 use tracing::{debug, info};
 
-use crate::{
-    widgets::Board,
-    worker::{Command, Event, WorkerHandle},
-};
+use crate::widgets::Board;
 
 fn main() -> anyhow::Result<()> {
     let subscriber = tracing_subscriber::FmtSubscriber::new();
@@ -323,11 +310,3 @@ impl eframe::App for CryptegoApp {
         }
     }
 }
-
-#[rustfmt::skip]
-pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
-    Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner,
-    Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant,
-    Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout,
-    Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain,
-];

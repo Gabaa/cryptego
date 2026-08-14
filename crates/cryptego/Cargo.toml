@@ -32,5 +32,8 @@ tracing-subscriber = { workspace = true }
 
 ciborium = { workspace = true }
 
+iroh = "1.0.3"
+iroh-tickets = "1.0.0"
+
 [dev-dependencies]
 rand = { workspace = true }

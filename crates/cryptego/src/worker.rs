@@ -8,6 +8,7 @@ use cryptego_core::{
     protocol::{Protocol, setup::SetupOutput},
     transport::{Transport, TransportConnector, TransportListener},
 };
+use iroh_tickets::{Ticket, endpoint::EndpointTicket};
 use tokio::{
     runtime::Builder,
     sync::{
@@ -22,7 +23,7 @@ use tracing::{error, info, warn};
 
 use crate::{
     DEFAULT_PIECE_SETUP,
-    transport::tcp::{TcpTransport, TcpTransportConnector, TcpTransportListener},
+    transport::iroh::{IrohTransport, IrohTransportConnector, IrohTransportListener},
 };
 
 pub struct WorkerHandle {
@@ -77,7 +78,7 @@ pub enum Event {
     Reset,
 }
 
-type TransportImpl = TcpTransport<PedersenCommitment>;
+type TransportImpl = IrohTransport<PedersenCommitment>;
 type SharedGameContext = Arc<RwLock<GameContext<PedersenCommitment>>>;
 
 async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
@@ -212,7 +213,7 @@ async fn play(
 
 async fn accept_connection(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<TransportImpl> {
     // Start listening for connections.
-    let listener = TcpTransportListener::listen("0.0.0.0:0").await?;
+    let listener = IrohTransportListener::listen(()).await?;
 
     // Notify main thread that we have started listening.
     let addr = listener.listen_addr();
@@ -234,7 +235,8 @@ async fn connect(
     tx_event: &mpsc::Sender<Event>,
     remote_addr: String,
 ) -> anyhow::Result<TransportImpl> {
-    let tc = TcpTransportConnector::new(&remote_addr);
+    let ticket = EndpointTicket::decode_string(&remote_addr).unwrap();
+    let tc = IrohTransportConnector::new(ticket)?;
 
     // Connect to remote address.
     match tc.connect().await {

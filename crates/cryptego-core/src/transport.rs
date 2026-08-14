@@ -47,6 +47,10 @@ pub enum Message<CS: CommitmentScheme> {
 pub enum TransportConnectError {
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
+    #[error("Failed to bind.")]
+    Bind(#[source] Box<dyn std::error::Error + Sync + Send>),
+    #[error("Failed to connect.")]
+    Connect(#[source] Box<dyn std::error::Error + Sync + Send>),
 }
 
 #[derive(Debug, thiserror::Error)]

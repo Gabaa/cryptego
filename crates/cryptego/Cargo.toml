@@ -8,9 +8,6 @@ name = "Cryptego"
 identifier = "dk.gabaa.cryptego"
 category = "public.app-category.board-games"
 
-[features]
-debug_client = []
-
 [dependencies]
 cryptego-core = { path = "../cryptego-core" }
 
@@ -32,8 +29,8 @@ tracing-subscriber = { workspace = true }
 
 ciborium = { workspace = true }
 
-iroh = "1.0.3"
-iroh-tickets = "1.0.0"
+iroh = { workspace = true }
+iroh-tickets = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }

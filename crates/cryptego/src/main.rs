@@ -69,14 +69,12 @@ enum AppState {
     // Connecting to peer
     Connecting,
     // Connected, ready for setup.
-    Connected,
+    Connected {
+        running_setup: bool,
+    },
     // Setup completed, ready for play.
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
-    },
-    #[cfg(feature = "debug_client")]
-    Debug {
-        game_ctx: GameContext<debug_client::FakeCommit>,
     },
 }
 
@@ -117,13 +115,6 @@ impl eframe::App for CryptegoApp {
                             self.state = AppState::Join {
                                 addr: String::new(),
                             }
-                        }
-
-                        #[cfg(feature = "debug_client")]
-                        if ui.selectable_label(false, "Debug").clicked() {
-                            self.state = AppState::Debug {
-                                game_ctx: debug_client::make_game_engine(),
-                            };
                         }
 
                         if ui.selectable_label(false, "Quit").clicked() {
@@ -173,6 +164,11 @@ impl eframe::App for CryptegoApp {
                             return Some(AppState::Host);
                         }
 
+                        ui.centered_and_justified(|ui| {
+                            ui.take_available_space();
+                            ui.spinner();
+                        });
+
                         None
                     })
                 });
@@ -209,10 +205,15 @@ impl eframe::App for CryptegoApp {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         ui.heading("Connecting...");
+
+                        ui.centered_and_justified(|ui| {
+                            ui.take_available_space();
+                            ui.spinner();
+                        });
                     });
                 });
             }
-            AppState::Connected => {
+            AppState::Connected { running_setup } => {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         // TODO: do not unwrap
@@ -220,10 +221,18 @@ impl eframe::App for CryptegoApp {
 
                         if ui.button("Setup").clicked() {
                             self.worker.push_command(Command::Setup).unwrap();
+                            *running_setup = true;
                         }
 
                         if ui.button("Quit").clicked() {
                             ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+
+                        if *running_setup {
+                            ui.centered_and_justified(|ui| {
+                                ui.take_available_space();
+                                ui.spinner();
+                            });
                         }
                     })
                 });
@@ -233,12 +242,6 @@ impl eframe::App for CryptegoApp {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.heading(format!("Player in turn: {}", game_ctx.player_in_turn));
                     Board::new("board", &game_ctx, &mut self.worker).show(ui);
-                });
-            }
-            #[cfg(feature = "debug_client")]
-            AppState::Debug { game_ctx } => {
-                egui::CentralPanel::default().show_inside(ui, |ui| {
-                    Board::new("board_debug", game_ctx, &mut self.worker).show(ui);
                 });
             }
         }
@@ -262,7 +265,9 @@ impl eframe::App for CryptegoApp {
                         }
                         Event::ConnectedToPeer(remote_addr) => {
                             info!("Peer {} connected.", remote_addr);
-                            self.state = AppState::Connected;
+                            self.state = AppState::Connected {
+                                running_setup: false,
+                            };
                         }
                         _ => (),
                     },
@@ -270,7 +275,9 @@ impl eframe::App for CryptegoApp {
                     AppState::Connecting => match event {
                         Event::ConnectedToPeer(addr) => {
                             info!("connected to peer {addr}");
-                            self.state = AppState::Connected;
+                            self.state = AppState::Connected {
+                                running_setup: false,
+                            };
                         }
                         Event::FailedToConnectToPeer(addr) => {
                             self.pending_toasts.push_back(Toast {
@@ -285,7 +292,7 @@ impl eframe::App for CryptegoApp {
                         }
                         _ => panic!("expected to connect to peer"),
                     },
-                    AppState::Connected => match event {
+                    AppState::Connected { .. } => match event {
                         Event::PeerDisconnected => {
                             self.state = AppState::Initial;
                         }
@@ -306,8 +313,6 @@ impl eframe::App for CryptegoApp {
                         }),
                         _ => todo!(),
                     },
-                    #[cfg(feature = "debug_client")]
-                    AppState::Debug { .. } => todo!(),
                 }
             }
             Err(err) => {
@@ -326,132 +331,3 @@ pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
     Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout,
     Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain,
 ];
-
-#[cfg(feature = "debug_client")]
-mod debug_client {
-    use std::{collections::HashMap, ops::Add};
-
-    use cryptego_core::{
-        commit::{AdditiveCommitmentScheme, CommitmentScheme},
-        model::{GameContext, KnownCommitment, Piece, Player, Position},
-    };
-    use serde::{Deserialize, Serialize};
-
-    use crate::DEFAULT_PIECE_SETUP;
-
-    pub fn make_game_engine() -> GameContext<FakeCommit> {
-        let mut pieces = HashMap::new();
-
-        for (i, rank) in DEFAULT_PIECE_SETUP.into_iter().enumerate() {
-            let rank_value = rank as u32;
-            let move_value = rank.can_move() as u32;
-            let friendly_piece = Piece::new_friendly(
-                rank,
-                KnownCommitment::<FakeCommit>::new(Value(move_value), (), move_value),
-                KnownCommitment::<FakeCommit>::new(Value(rank_value), (), rank_value),
-            );
-            let position = Position(i % 10, i / 10);
-            pieces.insert(position, friendly_piece);
-        }
-
-        GameContext::new(pieces, Player::Local)
-    }
-
-    #[derive(Default, Debug)]
-    pub struct FakeCommit;
-
-    impl CommitmentScheme for FakeCommit {
-        type Randomness = ();
-
-        type Commitment = u32;
-
-        type Value = Value;
-
-        type PublicParameters = ();
-
-        fn generate_public_parameters(_security_parameter: usize) -> Self::PublicParameters {}
-
-        fn check_public_parameters(_pp: &Self::PublicParameters) -> bool {
-            true
-        }
-
-        fn commit_with_randomness(
-            _pp: &Self::PublicParameters,
-            value: &Self::Value,
-            _randomness: &Self::Randomness,
-        ) -> Self::Commitment {
-            value.0
-        }
-
-        fn commit(
-            _pp: &Self::PublicParameters,
-            value: &Self::Value,
-        ) -> (Self::Commitment, Self::Randomness) {
-            (value.0, ())
-        }
-    }
-
-    impl AdditiveCommitmentScheme for FakeCommit {
-        fn add_values(
-            _pp: &Self::PublicParameters,
-            v1: &Self::Value,
-            v2: &Self::Value,
-        ) -> Self::Value {
-            Value(v1.0 + v2.0)
-        }
-
-        fn add_randomness(
-            _pp: &Self::PublicParameters,
-            _r1: &Self::Randomness,
-            _r2: &Self::Randomness,
-        ) -> Self::Randomness {
-        }
-
-        fn add_commitments(
-            _pp: &Self::PublicParameters,
-            c: &Self::Commitment,
-            d: &Self::Commitment,
-        ) -> Self::Commitment {
-            c + d
-        }
-    }
-
-    #[derive(Debug, Clone, Copy, Deserialize, Serialize, Hash, PartialEq, Eq)]
-    pub struct Value(u32);
-
-    impl Add for Value {
-        type Output = Value;
-
-        fn add(self, rhs: Self) -> Self::Output {
-            Value(self.0 + rhs.0)
-        }
-    }
-
-    impl From<bool> for Value {
-        fn from(value: bool) -> Self {
-            Value(value as u32)
-        }
-    }
-
-    impl From<u32> for Value {
-        fn from(value: u32) -> Self {
-            Value(value)
-        }
-    }
-
-    impl From<Value> for bool {
-        fn from(value: Value) -> bool {
-            match value.0 {
-                0 => false,
-                1 => true,
-                _ => panic!("aaah"),
-            }
-        }
-    }
-
-    impl From<Value> for u32 {
-        fn from(value: Value) -> Self {
-            value.0
-        }
-    }
-}

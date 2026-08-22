@@ -5,7 +5,7 @@ use strum::{Display, EnumIter};
 
 use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
-const LAKE_POSITIONS: [Position; 8] = [
+pub const LAKE_POSITIONS: [Position; 8] = [
     Position(2, 4),
     Position(2, 5),
     Position(3, 4),

@@ -3,7 +3,7 @@ use std::hash::Hash;
 use cryptego_backend::worker::{Command, WorkerHandle};
 use cryptego_core::{
     commit::{AdditiveCommitmentScheme, CommitmentScheme},
-    model::{self, GameContext, Move, Player, Position},
+    model::{self, GameContext, LAKE_POSITIONS, Move, Player, Position},
 };
 use eframe::egui::{
     Align2, Color32, FontId, Frame, Grid, Id, Response, Sense, StrokeKind, Ui, Vec2, Widget,
@@ -35,8 +35,7 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
         let frame = Frame::default().inner_margin(FRAME_PADDING);
 
         let rect = ui.available_rect_before_wrap();
-        let size =
-            f32::min(rect.width(), rect.height()) - 10.0 * (CELL_SPACING + 2.0 * FRAME_PADDING);
+        let size = rect.width().min(rect.height()) - 10.0 * (CELL_SPACING + 2.0 * FRAME_PADDING);
         let space_size = size / 10.0;
 
         let mut origin = None;
@@ -50,25 +49,35 @@ impl<'a, 'b, CS: AdditiveCommitmentScheme> Board<'a, 'b, CS> {
                     for row in 0..10 {
                         for col in 0..10 {
                             let position = Position(row, col);
-                            let (_, dropped_payload) =
-                                ui.dnd_drop_zone::<Position, _>(frame, |ui| {
+
+                            if LAKE_POSITIONS.contains(&position) {
+                                ui.scope(|ui| {
                                     ui.set_min_size(Vec2::splat(space_size));
-
-                                    if let Some(piece) = self.game_ctx.piece_at(position) {
-                                        ui.dnd_drag_source(
-                                            self.id.with(("piece", position)),
-                                            position,
-                                            |ui| {
-                                                ui.take_available_space();
-                                                ui.add(Piece::from_model(piece, position));
-                                            },
-                                        );
-                                    }
+                                    ui.set_max_size(Vec2::splat(space_size));
+                                    ui.add(Lake(position));
                                 });
+                            } else {
+                                let (_, dropped_payload) =
+                                    ui.dnd_drop_zone::<Position, _>(frame, |ui| {
+                                        ui.set_min_size(Vec2::splat(space_size));
+                                        ui.set_max_size(Vec2::splat(space_size));
 
-                            if let Some(dropped_payload) = dropped_payload {
-                                origin = Some(*dropped_payload);
-                                destination = Some(position);
+                                        if let Some(piece) = self.game_ctx.piece_at(position) {
+                                            ui.dnd_drag_source(
+                                                self.id.with(("piece", position)),
+                                                position,
+                                                |ui| {
+                                                    ui.take_available_space();
+                                                    ui.add(Piece::from_model(piece, position));
+                                                },
+                                            );
+                                        }
+                                    });
+
+                                if let Some(dropped_payload) = dropped_payload {
+                                    origin = Some(*dropped_payload);
+                                    destination = Some(position);
+                                }
                             }
                         }
                         ui.end_row();
@@ -151,5 +160,18 @@ impl Widget for Piece {
         }
 
         ui.interact(rect, Id::new(self.position), Sense::empty())
+    }
+}
+
+pub struct Lake(Position);
+
+impl Widget for Lake {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let rect = ui.available_rect_before_wrap();
+
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, Color32::BLUE);
+
+        ui.interact(rect, Id::new(("lake", self.0)), Sense::empty())
     }
 }

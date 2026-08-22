@@ -3,11 +3,14 @@ mod widgets;
 use std::{collections::VecDeque, sync::Arc};
 
 use cryptego_backend::worker::{Command, Event, WorkerHandle};
-use cryptego_core::{commit::pedersen::PedersenCommitment, model::GameContext};
+use cryptego_core::{
+    commit::pedersen::PedersenCommitment,
+    model::{GameContext, Player},
+};
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 use tokio::sync::RwLock;
-use tracing::{debug, info};
+use tracing::{debug, error, info};
 
 use crate::widgets::Board;
 
@@ -16,8 +19,6 @@ fn main() -> anyhow::Result<()> {
     tracing::subscriber::set_global_default(subscriber)?;
 
     info!("Starting application!");
-
-    // TODO: add stats behind an Arc<RwLock<Stats>>.
 
     let native_options = eframe::NativeOptions {
         run_and_return: false,
@@ -46,6 +47,7 @@ enum AppState {
     Initial,
     // Hosting
     Host,
+    // Accepting connections.
     HostListening {
         listen_addr: Option<String>,
     },
@@ -226,8 +228,18 @@ impl eframe::App for CryptegoApp {
             }
             AppState::Play { game_ctx } => {
                 let game_ctx = game_ctx.blocking_read();
-                egui::CentralPanel::default().show_inside(ui, |ui| {
+
+                egui::containers::Panel::right("right_panel").show_inside(ui, |ui| {
+                    // TODO
                     ui.heading(format!("Player in turn: {}", game_ctx.player_in_turn));
+                    ui.add_enabled_ui(game_ctx.player_in_turn == Player::Local, |ui| {
+                        if ui.button("Concede").clicked() {
+                            self.worker.push_command(Command::Concede).unwrap();
+                        }
+                    });
+                });
+
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     Board::new("board", &game_ctx, &mut self.worker).show(ui);
                 });
             }
@@ -235,11 +247,16 @@ impl eframe::App for CryptegoApp {
 
         toasts.show(ui);
 
+        // Keep repainting to update constantly.
         ui.request_repaint();
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         match self.worker.next_event() {
+            Ok(Some(Event::Reset)) => {
+                // Worker reset. We need to reset too.
+                self.state = AppState::Initial;
+            }
             Ok(Some(event)) => {
                 debug!("Event: {event:?}");
 
@@ -289,7 +306,7 @@ impl eframe::App for CryptegoApp {
                         _ => panic!("expected to be ready to play, was {event:?}"),
                     },
                     AppState::Play { .. } => match event {
-                        Event::PeerDisconnected => todo!(),
+                        Event::PeerDisconnected => todo!("graceful peer disconnect"),
                         Event::InvalidMove(game_error) => self.pending_toasts.push_back(Toast {
                             kind: ToastKind::Warning,
                             text: game_error.to_string().into(),
@@ -298,12 +315,15 @@ impl eframe::App for CryptegoApp {
                                 .show_progress(true),
                             ..Default::default()
                         }),
-                        _ => todo!(),
+                        Event::GameFinished => {
+                            self.state = AppState::Initial;
+                        }
+                        ev => todo!("Unhandled event: {ev:?}"),
                     },
                 }
             }
             Err(err) => {
-                info!("Failed to get next event: {err}");
+                error!("Failed to get next event: {err}");
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             _ => (),

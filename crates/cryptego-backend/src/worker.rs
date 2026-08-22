@@ -62,6 +62,7 @@ pub enum Command {
     Connect(String),
     Setup,
     Move(Move),
+    Concede,
 }
 
 #[derive(Debug)]
@@ -101,7 +102,8 @@ async fn handle_session(
     let (transport, is_starting_player) = match rx_cmd.recv().await {
         Some(Command::StartListening) => (accept_connection(tx_event).await?, true),
         Some(Command::Connect(remote_addr)) => (connect(tx_event, remote_addr).await?, false),
-        ev => todo!("expected StartListening or Connect, got {ev:?}"),
+        Some(ev) => todo!("expected StartListening or Connect, got {ev:?}"),
+        None => panic!("Command channel closed."),
     };
 
     let mut protocol = Protocol::new(transport);
@@ -175,7 +177,12 @@ async fn play(
                         tx_event.send(Event::InvalidMove(err)).await?;
                     };
                 }
-                Some(_) => todo!("expected move"),
+                Some(Command::Concede) => {
+                    let mut ctx = game_ctx.write().await;
+                    game.concede(&mut ctx).await.context("Failed to concede.")?;
+                    info!("Local player conceded!");
+                }
+                Some(_) => todo!("Expected Move or Concede"),
                 None => {
                     anyhow::bail!("Command channel closed.");
                 }

@@ -59,16 +59,16 @@ fn check_consistent_setup(
     assert_eq!(pieces2.len(), 80);
 
     // Check that pieces have correct types for both setups.
-    for x in 0..10 {
-        for y in 0..4 {
-            let piece = pieces1.get(&(x, y).into());
+    for row in 0..4 {
+        for col in 0..10 {
+            let piece = pieces1.get(&(row, col).into());
             assert!(matches!(piece, Some(Piece::Friendly { .. })));
-            let opposite_piece = pieces1.get(&(9 - x, 9 - y).into());
+            let opposite_piece = pieces1.get(&(9 - row, 9 - col).into());
             assert!(matches!(opposite_piece, Some(Piece::Enemy { .. })));
 
-            let piece = pieces2.get(&(x, y).into());
+            let piece = pieces2.get(&(row, col).into());
             assert!(matches!(piece, Some(Piece::Enemy { .. })));
-            let opposite_piece = pieces2.get(&(9 - x, 9 - y).into());
+            let opposite_piece = pieces2.get(&(9 - row, 9 - col).into());
             assert!(matches!(opposite_piece, Some(Piece::Friendly { .. })));
         }
     }
@@ -164,7 +164,7 @@ async fn game_works() {
             let mut game = GameEngine::new(protocol, commit_ctx);
 
             eprintln!("1: Moving a captain one space.");
-            let mv = Move::new(Position(0, 3), Position(0, 4), Player::Local);
+            let mv = Move::new(Position(3, 0), Position(4, 0), Player::Local);
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for first peer move.");
@@ -176,7 +176,7 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Moving a scout several spaces.");
-            let mv = Move::new(Position(1, 3), Position(1, 5), Player::Local);
+            let mv = Move::new(Position(3, 1), Position(5, 1), Player::Local);
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("1: Waiting for second peer move.");
@@ -187,7 +187,7 @@ async fn game_works() {
                 .unwrap();
             game.move_piece(&mut game_ctx, mv).await?;
 
-            let piece = game_ctx.piece_at(Position(8, 3));
+            let piece = game_ctx.piece_at(Position(3, 8));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");
 
             Ok(game)
@@ -209,7 +209,7 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a captain.");
-            let mv = Move::new(Position(0, 6), Position(0, 5), Player::Local);
+            let mv = Move::new(Position(6, 0), Position(5, 0), Player::Local);
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Waiting for second peer move.");
@@ -221,10 +221,10 @@ async fn game_works() {
             game.move_piece(&mut game_ctx, mv).await?;
 
             eprintln!("2: Moving a scout several spaces and battling.");
-            let mv = Move::new(Position(8, 6), Position(8, 3), Player::Local);
+            let mv = Move::new(Position(6, 8), Position(3, 8), Player::Local);
             game.move_piece(&mut game_ctx, mv).await?;
 
-            let piece = game_ctx.piece_at(Position(8, 3));
+            let piece = game_ctx.piece_at(Position(3, 8));
             assert!(piece.is_none(), "expected piece {piece:?} to be none");
 
             Ok(game)

@@ -286,8 +286,8 @@ fn create_commitment<CS: AdditiveCommitmentScheme, T: Into<CS::Value>>(
 
 fn index_to_position(index: usize, starting_player: bool) -> Position {
     if starting_player {
-        Position(index % 10, index / 10)
+        Position(index / 10, index % 10)
     } else {
-        Position(9 - (index % 10), 9 - (index / 10))
+        Position(9 - (index / 10), 9 - (index % 10))
     }
 }

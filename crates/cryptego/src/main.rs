@@ -1,18 +1,27 @@
 mod widgets;
 
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+};
 
 use cryptego_backend::worker::{Command, Event, WorkerHandle};
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
-    model::{GameContext, Player},
+    model::{
+        GameContext, Player, Position,
+        Rank::{
+            self, Bomb, Captain, Colonel, Flag, General, Lieutenant, Major, Marshall, Miner, Scout,
+            Sergeant, Spy,
+        },
+    },
 };
 use eframe::egui;
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 use tokio::sync::RwLock;
 use tracing::{debug, error, info};
 
-use crate::widgets::Board;
+use crate::widgets::{Board, SetupBoard};
 
 fn main() -> anyhow::Result<()> {
     let subscriber = tracing_subscriber::FmtSubscriber::new();
@@ -21,11 +30,11 @@ fn main() -> anyhow::Result<()> {
     info!("Starting application!");
 
     let native_options = eframe::NativeOptions {
-        run_and_return: false,
+        run_and_return: true,
         ..Default::default()
     };
 
-    Ok(eframe::run_native(
+    eframe::run_native(
         "Cryptego",
         native_options,
         Box::new(|cc| {
@@ -34,7 +43,11 @@ fn main() -> anyhow::Result<()> {
 
             Ok(Box::new(app))
         }),
-    )?)
+    )?;
+
+    info!("Shutting down.");
+
+    Ok(())
 }
 
 struct CryptegoApp {
@@ -59,8 +72,10 @@ enum AppState {
     Connecting,
     // Connected, ready for setup.
     Connected {
-        running_setup: bool,
+        pieces: HashMap<Position, Rank>,
     },
+    // Connected, ready for setup.
+    RunningSetup,
     // Setup completed, ready for play.
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
@@ -202,28 +217,60 @@ impl eframe::App for CryptegoApp {
                     });
                 });
             }
-            AppState::Connected { running_setup } => {
-                egui::CentralPanel::default().show_inside(ui, |ui| {
+            AppState::Connected { pieces } => {
+                let response = egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        // TODO: do not unwrap
                         ui.heading("Connected!");
 
                         if ui.button("Setup").clicked() {
-                            self.worker.push_command(Command::Setup).unwrap();
-                            *running_setup = true;
+                            let mut ranks = [Rank::Flag; 40];
+                            for row in 0..4 {
+                                for col in 0..10 {
+                                    let pos = Position(row, col);
+                                    ranks[10 * row + col] = pieces[&pos];
+                                }
+                            }
+
+                            self.worker.push_command(Command::Setup(ranks)).unwrap();
+                            return Some(AppState::RunningSetup);
                         }
 
-                        if ui.button("Quit").clicked() {
-                            ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                        if ui.button("Disconnect").clicked() {
+                            // TODO: Send Disconnect command
+                            return Some(AppState::Initial);
                         }
 
-                        if *running_setup {
-                            ui.centered_and_justified(|ui| {
-                                ui.take_available_space();
-                                ui.spinner();
-                            });
+                        if ui.button("Apply default setup").clicked() {
+                            *pieces = DEFAULT_PIECE_SETUP
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, r)| (Position(i / 10, i % 10), r))
+                                .collect()
                         }
+
+                        ui.separator();
+
+                        // Prepare pieces.
+                        ui.add(SetupBoard::new(pieces));
+
+                        None
                     })
+                });
+
+                if let Some(state) = response.inner.inner {
+                    self.state = state;
+                }
+            }
+            AppState::RunningSetup => {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
+                    ui.vertical_centered_justified(|ui| {
+                        ui.heading("Running setup...");
+                    });
+
+                    ui.centered_and_justified(|ui| {
+                        ui.take_available_space();
+                        ui.spinner();
+                    });
                 });
             }
             AppState::Play { game_ctx } => {
@@ -270,7 +317,7 @@ impl eframe::App for CryptegoApp {
                         Event::ConnectedToPeer(remote_addr) => {
                             info!("Peer {} connected.", remote_addr);
                             self.state = AppState::Connected {
-                                running_setup: false,
+                                pieces: HashMap::new(),
                             };
                         }
                         _ => (),
@@ -280,7 +327,7 @@ impl eframe::App for CryptegoApp {
                         Event::ConnectedToPeer(addr) => {
                             info!("connected to peer {addr}");
                             self.state = AppState::Connected {
-                                running_setup: false,
+                                pieces: HashMap::new(),
                             };
                         }
                         Event::FailedToConnectToPeer(addr) => {
@@ -297,6 +344,12 @@ impl eframe::App for CryptegoApp {
                         _ => panic!("expected to connect to peer"),
                     },
                     AppState::Connected { .. } => match event {
+                        Event::PeerDisconnected => {
+                            self.state = AppState::Initial;
+                        }
+                        _ => panic!("Unhandled event: {event:?}"),
+                    },
+                    AppState::RunningSetup => match event {
                         Event::PeerDisconnected => {
                             self.state = AppState::Initial;
                         }
@@ -330,3 +383,11 @@ impl eframe::App for CryptegoApp {
         }
     }
 }
+
+#[rustfmt::skip]
+pub const DEFAULT_PIECE_SETUP: [Rank; 40] = [
+    Scout,      Miner,    Bomb,     Scout,      Miner,   Bomb,       Flag,  Bomb,       Miner,   Miner,
+    Sergeant,   Bomb,     Sergeant, Major,      Colonel, Lieutenant, Bomb,  Lieutenant, Captain, Sergeant,
+    Lieutenant, Sergeant, Bomb,     Spy,        General, Scout,      Major, Major,      Colonel, Scout,
+    Captain,    Scout,    Scout,    Lieutenant, Scout,   Captain,    Miner, Marshall,   Scout,   Captain,
+];

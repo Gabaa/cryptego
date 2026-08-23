@@ -596,17 +596,17 @@ mod tests {
         let (mut game_ctx, _, mut game) = setup_test(
             [
                 (Position(0, 0), friendly_piece(Rank::Major)),
-                (Position(1, 0), friendly_piece(Rank::Flag)),
-                (Position(2, 0), friendly_piece(Rank::Scout)),
-                (Position(0, 9), enemy_piece(Rank::Major)),
-                (Position(1, 9), enemy_piece(Rank::Flag)),
-                (Position(2, 9), enemy_piece(Rank::Marshall)),
+                (Position(0, 1), friendly_piece(Rank::Flag)),
+                (Position(0, 2), friendly_piece(Rank::Scout)),
+                (Position(9, 0), enemy_piece(Rank::Major)),
+                (Position(9, 1), enemy_piece(Rank::Flag)),
+                (Position(9, 2), enemy_piece(Rank::Marshall)),
             ],
             true,
         );
 
         assert!(matches!(
-            game_ctx.piece_at(Position(2, 0)),
+            game_ctx.piece_at(Position(0, 2)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..
@@ -616,7 +616,7 @@ mod tests {
         let error = game
             .move_piece(
                 &mut game_ctx,
-                Move::new(Position(2, 0), Position(2, 4), Player::Local),
+                Move::new(Position(0, 2), Position(4, 2), Player::Local),
             )
             .await
             .unwrap_err();
@@ -626,7 +626,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_ctx.piece_at(Position(2, 0)),
+            game_ctx.piece_at(Position(0, 2)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..
@@ -637,7 +637,7 @@ mod tests {
         let error = game
             .move_piece(
                 &mut game_ctx,
-                Move::new(Position(2, 0), Position(2, 6), Player::Local),
+                Move::new(Position(0, 2), Position(6, 2), Player::Local),
             )
             .await
             .unwrap_err();
@@ -647,7 +647,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            game_ctx.piece_at(Position(2, 0)),
+            game_ctx.piece_at(Position(0, 2)),
             Some(Piece::Friendly(FriendlyPiece {
                 rank: Rank::Scout,
                 ..

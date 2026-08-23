@@ -1126,6 +1126,7 @@ dependencies = [
  "cryptego-core",
  "eframe",
  "egui-toast",
+ "strum",
  "tokio",
  "tracing",
  "tracing-subscriber",

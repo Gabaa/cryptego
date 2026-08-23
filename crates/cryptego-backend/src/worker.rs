@@ -4,7 +4,7 @@ use anyhow::Context;
 use cryptego_core::{
     commit::pedersen::PedersenCommitment,
     game::{GameEngine, GameError},
-    model::{GameContext, Move, PeerMove, Player},
+    model::{GameContext, Move, PeerMove, Player, Rank},
     protocol::{Protocol, setup::SetupOutput},
     transport::{Transport, TransportConnector, TransportListener},
 };
@@ -21,10 +21,7 @@ use tokio::{
 };
 use tracing::{error, info, warn};
 
-use crate::{
-    DEFAULT_PIECE_SETUP,
-    transport::iroh::{IrohTransport, IrohTransportConnector, IrohTransportListener},
-};
+use crate::transport::iroh::{IrohTransport, IrohTransportConnector, IrohTransportListener};
 
 pub struct WorkerHandle {
     tx_cmd: mpsc::Sender<Command>,
@@ -60,7 +57,7 @@ impl WorkerHandle {
 pub enum Command {
     StartListening,
     Connect(String),
-    Setup,
+    Setup([Rank; 40]),
     Move(Move),
     Concede,
 }
@@ -132,18 +129,14 @@ async fn perform_setup(
     is_starting_player: bool,
 ) -> anyhow::Result<SetupOutput<PedersenCommitment>> {
     // Wait for command to run setup.
-    // TODO: Pass piece setup in command.
-    match rx_cmd.recv().await {
-        Some(Command::Setup) => {
-            info!("Running setup.")
-        }
+    let ranks = match rx_cmd.recv().await {
+        Some(Command::Setup(ranks)) => ranks,
         _ => todo!("expected Setup"),
-    }
+    };
 
-    let setup_output = match protocol
-        .setup(is_starting_player, &DEFAULT_PIECE_SETUP)
-        .await
-    {
+    info!("Running setup.");
+
+    let setup_output = match protocol.setup(is_starting_player, &ranks).await {
         Ok(setup_output) => setup_output,
         Err(err) => {
             error!("Setup failed. {err}");

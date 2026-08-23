@@ -6,14 +6,14 @@ use strum::{Display, EnumIter};
 use crate::commit::{AdditiveCommitmentScheme, CommitmentScheme};
 
 pub const LAKE_POSITIONS: [Position; 8] = [
-    Position(2, 4),
-    Position(2, 5),
-    Position(3, 4),
-    Position(3, 5),
-    Position(6, 4),
-    Position(6, 5),
-    Position(7, 4),
-    Position(7, 5),
+    Position(4, 2),
+    Position(5, 2),
+    Position(4, 3),
+    Position(5, 3),
+    Position(4, 6),
+    Position(5, 6),
+    Position(4, 7),
+    Position(5, 7),
 ];
 
 /// Current game state.

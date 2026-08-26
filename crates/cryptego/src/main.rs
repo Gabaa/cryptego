@@ -16,7 +16,7 @@ use cryptego_core::{
         },
     },
 };
-use eframe::egui;
+use eframe::egui::{self, Align2};
 use egui_toast::{Toast, ToastKind, ToastOptions, Toasts};
 use tokio::sync::RwLock;
 use tracing::{debug, error, info};
@@ -79,6 +79,7 @@ enum AppState {
     // Setup completed, ready for play.
     Play {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
+        return_to_main_menu: bool,
     },
 }
 
@@ -273,8 +274,28 @@ impl eframe::App for CryptegoApp {
                     });
                 });
             }
-            AppState::Play { game_ctx } => {
+            AppState::Play {
+                game_ctx,
+                return_to_main_menu,
+            } => {
                 let game_ctx = game_ctx.blocking_read();
+
+                if let Some(winner) = game_ctx.winner() {
+                    egui::containers::Window::new("Game Over!")
+                        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                        .collapsible(false)
+                        .show(ui, |ui| {
+                            ui.label(match winner {
+                                Player::Local => "You won!",
+                                Player::Peer => "You lost!",
+                            });
+
+                            if ui.button("Return to main menu").clicked() {
+                                self.worker.push_command(Command::Disconnect).unwrap();
+                                *return_to_main_menu = true;
+                            }
+                        });
+                }
 
                 egui::containers::Panel::right("right_panel").show_inside(ui, |ui| {
                     // TODO
@@ -299,6 +320,15 @@ impl eframe::App for CryptegoApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let AppState::Play {
+            return_to_main_menu: true,
+            ..
+        } = self.state
+        {
+            info!("Returning to main menu.");
+            self.state = AppState::Initial;
+        }
+
         match self.worker.next_event() {
             Ok(Some(Event::Reset)) => {
                 // Worker reset. We need to reset too.
@@ -354,7 +384,10 @@ impl eframe::App for CryptegoApp {
                             self.state = AppState::Initial;
                         }
                         Event::ReadyToPlay(game_ctx) => {
-                            self.state = AppState::Play { game_ctx };
+                            self.state = AppState::Play {
+                                game_ctx,
+                                return_to_main_menu: false,
+                            };
                         }
                         _ => panic!("expected to be ready to play, was {event:?}"),
                     },
@@ -369,7 +402,7 @@ impl eframe::App for CryptegoApp {
                             ..Default::default()
                         }),
                         Event::GameFinished => {
-                            self.state = AppState::Initial;
+                            // self.state = AppState::Initial;
                         }
                         ev => todo!("Unhandled event: {ev:?}"),
                     },

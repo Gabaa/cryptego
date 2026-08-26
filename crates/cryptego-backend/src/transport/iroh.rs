@@ -169,9 +169,7 @@ impl<CS: CommitmentScheme> Transport<CS> for IrohTransport<CS> {
                 let message = ciborium::from_reader(bytes.reader());
                 message.map_err(|err| TransportRecvError::DeserializeFailed(Box::new(err)))
             }
-            Some(Err(err)) => {
-                todo!("err: {err}");
-            }
+            Some(Err(err)) => Err(TransportRecvError::ReceiveFailed(Box::new(err))),
             None => Err(TransportRecvError::PeerDisconnected),
         }
     }

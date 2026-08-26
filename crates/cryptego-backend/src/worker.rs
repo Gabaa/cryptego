@@ -57,6 +57,7 @@ impl WorkerHandle {
 pub enum Command {
     StartListening,
     Connect(String),
+    Disconnect,
     Setup([Rank; 40]),
     Move(Move),
     Concede,
@@ -116,7 +117,15 @@ async fn handle_session(
     loop {
         let finished = play(rx_cmd, tx_event, &game_ctx, &mut game).await?;
         if finished {
+            // Signal that the game is finished.
             tx_event.send(Event::GameFinished).await?;
+
+            // Wait for command to disconnect.
+            match rx_cmd.recv().await {
+                Some(Command::Disconnect) => {}
+                ev => todo!("{ev:?}"),
+            }
+
             return Ok(());
         }
     }

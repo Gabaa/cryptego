@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "The core implementation of a peer-to-peer Stratego."
-readme = "README.md"
+readme = "../../README.md"
 
 [dependencies]
 cryptego-commit = { version = "0.1.0", path = "../cryptego-commit" }

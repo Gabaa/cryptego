@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use cryptego_core::{
     commit::CommitmentScheme,
     transport::{
-        Message, Transport, TransportConnectError, TransportConnector, TransportListener,
-        TransportRecvError, TransportSendError,
+        Message, Transport, TransportCloseError, TransportConnectError, TransportConnector,
+        TransportListener, TransportRecvError, TransportSendError,
     },
 };
 use futures::SinkExt;
@@ -137,6 +137,14 @@ impl<CS: CommitmentScheme> Transport<CS> for TcpTransport<CS> {
             .send(Bytes::from(bytes))
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
+    }
+
+    async fn close(&mut self) -> Result<(), TransportCloseError> {
+        self.writer
+            .close()
+            .await
+            .map_err(|err| TransportCloseError::CloseFailed(Box::new(err)))?;
+        Ok(())
     }
 
     fn peer_addr(&self) -> String {

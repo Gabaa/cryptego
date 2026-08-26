@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cryptego_core::{
     commit::CommitmentScheme,
-    transport::{Message, Transport, TransportRecvError, TransportSendError},
+    transport::{Message, Transport, TransportCloseError, TransportRecvError, TransportSendError},
 };
 use tokio::{
     sync::mpsc::{Receiver, Sender, channel},
@@ -72,6 +72,10 @@ impl<CS: CommitmentScheme> Transport<CS> for LocalProtocolConnection {
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))?;
 
+        Ok(())
+    }
+
+    async fn close(&mut self) -> Result<(), TransportCloseError> {
         Ok(())
     }
 

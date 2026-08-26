@@ -126,6 +126,8 @@ async fn handle_session(
                 ev => todo!("{ev:?}"),
             }
 
+            game.shutdown().await?;
+
             return Ok(());
         }
     }

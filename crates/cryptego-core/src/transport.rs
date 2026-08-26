@@ -27,6 +27,9 @@ pub trait Transport<CS: CommitmentScheme> {
     // TODO: make this an impl Into<Message<CS>> if possible
     async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError>;
 
+    /// Close the transport. After this method has been called, no messages can be sent or received.
+    async fn close(&mut self) -> Result<(), TransportCloseError>;
+
     fn peer_addr(&self) -> String;
 }
 
@@ -71,4 +74,10 @@ pub enum TransportSendError {
     SerializeFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("failed to send: {0}")]
     FailedToSend(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TransportCloseError {
+    #[error("Failed to close transport: {0}")]
+    CloseFailed(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

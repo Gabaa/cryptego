@@ -22,7 +22,9 @@ mod testutils {
         commit::{AdditiveCommitmentScheme, CommitmentScheme},
         model::{KnownCommitment, Piece, Position, Rank},
         protocol::setup::SetupOutput,
-        transport::{Message, Transport, TransportRecvError, TransportSendError},
+        transport::{
+            Message, Transport, TransportCloseError, TransportRecvError, TransportSendError,
+        },
     };
 
     pub struct TestTransport<CS: CommitmentScheme> {
@@ -51,6 +53,10 @@ mod testutils {
         }
 
         async fn send(&mut self, _message: Message<CS>) -> Result<(), TransportSendError> {
+            Ok(())
+        }
+
+        async fn close(&mut self) -> Result<(), TransportCloseError> {
             Ok(())
         }
 

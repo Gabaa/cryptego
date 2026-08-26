@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use cryptego_core::{
     commit::CommitmentScheme,
     transport::{
-        Message, Transport, TransportConnectError, TransportConnector, TransportListener,
-        TransportRecvError, TransportSendError,
+        Message, Transport, TransportCloseError, TransportConnectError, TransportConnector,
+        TransportListener, TransportRecvError, TransportSendError,
     },
 };
 use futures::SinkExt;
@@ -20,25 +20,6 @@ use tokio_util::{
     codec::{FramedRead, FramedWrite, LengthDelimitedCodec},
 };
 use tracing::error;
-
-/*
-addr: EndpointAddr,
-) -> anyhow::Result<WorkerState> {
-    let ep = Endpoint::bind(presets::N0).await?;
-    let conn = ep.connect(addr, b"cryptego").await?;
-    match conn.open_uni().await {
-        Ok(send_stream) => {
-            // Notify main thread that we have connected to a peer.
-            let stream_id = send_stream.id();
-            tx_event.send(Event::ConnectedToPeer(stream_id)).await?;
-
-            // TODO: remove this
-            send_stream
-                .write_all(b"msg")
-                .await
-                .context("unable to write all")?;
-
-*/
 
 pub struct IrohTransportListener<CS: CommitmentScheme> {
     endpoint: Endpoint,
@@ -138,7 +119,6 @@ impl<CS: CommitmentScheme> TransportConnector<CS> for IrohTransportConnector<CS>
 
 #[derive(Debug)]
 pub struct IrohTransport<CS> {
-    #[expect(dead_code)]
     endpoint: Endpoint,
     conn: Connection,
     reader: FramedRead<RecvStream, LengthDelimitedCodec>,
@@ -185,6 +165,12 @@ impl<CS: CommitmentScheme> Transport<CS> for IrohTransport<CS> {
             .send(Bytes::from(bytes))
             .await
             .map_err(|err| TransportSendError::FailedToSend(Box::new(err)))
+    }
+
+    async fn close(&mut self) -> Result<(), TransportCloseError> {
+        self.endpoint.close().await;
+
+        Ok(())
     }
 
     fn peer_addr(&self) -> String {

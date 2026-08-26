@@ -25,4 +25,18 @@ impl<CS: CommitmentScheme, T: Transport<CS>> Protocol<CS, T> {
             phantom: PhantomData,
         }
     }
+
+    pub async fn shutdown(&mut self) -> Result<(), CloseError> {
+        self.transport
+            .close()
+            .await
+            .map_err(|err| CloseError::General(Box::new(err)))?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CloseError {
+    #[error("Error during protocol shutdown: {0}")]
+    General(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

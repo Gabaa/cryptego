@@ -72,6 +72,15 @@ impl<CS: AdditiveCommitmentScheme, T: Transport<CS>> GameEngine<CS, T> {
 
         Ok(self.protocol.receive_move().await?)
     }
+
+    pub async fn shutdown(&mut self) -> Result<(), GameError> {
+        self.protocol
+            .shutdown()
+            .await
+            .map_err(|err| GameError::Shutdown(Box::new(err)))?;
+
+        Ok(())
+    }
 }
 
 async fn handle_move<CS: CommitmentScheme, T: Transport<CS>>(
@@ -250,6 +259,8 @@ pub enum GameError {
     CannotMoveNonScoutMultipleSpaces(Player),
     #[error("The game is over.")]
     GameIsOver,
+    #[error("Error while shutting down: {0}")]
+    Shutdown(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 #[cfg(test)]

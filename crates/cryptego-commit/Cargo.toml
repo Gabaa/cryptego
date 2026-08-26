@@ -2,6 +2,9 @@
 name = "cryptego-commit"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+description = "An implementation of a commitment scheme used for a peer-to-peer implementation of Stratego."
+readme = "README.md"
 
 [dependencies]
 rand = { workspace = true }

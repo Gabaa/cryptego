@@ -3,9 +3,11 @@ name = "cryptego-core"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+description = "The core implementation of a peer-to-peer Stratego."
+readme = "README.md"
 
 [dependencies]
-cryptego-commit = { path = "../cryptego-commit" }
+cryptego-commit = { version = "0.1.0", path = "../cryptego-commit" }
 
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

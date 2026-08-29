@@ -8,6 +8,10 @@ members = [
 resolver = "3"
 
 [workspace.dependencies]
+cryptego-backend = { version = "0.1.1", path = "crates/cryptego-backend" }
+cryptego-commit = { version = "0.1.1", path = "crates/cryptego-commit" }
+cryptego-core = { version = "0.1.1", path = "crates/cryptego-core" }
+
 rand = "0.8"
 strum = "0.28.0"
 anyhow = "1.0"

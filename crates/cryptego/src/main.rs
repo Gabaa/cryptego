@@ -237,7 +237,7 @@ impl eframe::App for CryptegoApp {
                         }
 
                         if ui.button("Disconnect").clicked() {
-                            // TODO: Send Disconnect command
+                            self.worker.push_command(Command::Disconnect).unwrap();
                             return Some(AppState::Initial);
                         }
 

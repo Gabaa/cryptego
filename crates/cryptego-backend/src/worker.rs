@@ -114,13 +114,23 @@ async fn handle_session(
     let (transport, is_starting_player) = match rx_cmd.recv().await {
         Some(Command::StartListening) => (accept_connection(tx_event).await?, true),
         Some(Command::Connect(remote_addr)) => (connect(tx_event, remote_addr).await?, false),
-        Some(ev) => anyhow::bail!("Expected StartListening or Connect. Got {ev:?}"),
+        Some(ev) => anyhow::bail!("Expected StartListening or Connect. Got {ev:?}."),
         None => return Ok(WorkerLoopSignal::Break),
     };
 
     let mut protocol = Protocol::new(transport);
 
-    let setup_output = perform_setup(rx_cmd, tx_event, &mut protocol, is_starting_player).await?;
+    // Wait for command to run setup.
+    let ranks = match rx_cmd.recv().await {
+        Some(Command::Setup(ranks)) => ranks,
+        Some(Command::Disconnect) => {
+            protocol.shutdown().await?;
+            return Ok(WorkerLoopSignal::Continue);
+        }
+        Some(ev) => anyhow::bail!("Expected Setup or Disconnect. Got {ev:?}."),
+        None => return Ok(WorkerLoopSignal::Break),
+    };
+    let setup_output = perform_setup(tx_event, &mut protocol, is_starting_player, ranks).await?;
 
     let (game_ctx, commit_ctx) = setup_output.to_contexts();
     let game_ctx = Arc::new(RwLock::new(game_ctx));
@@ -136,29 +146,25 @@ async fn handle_session(
 
             // Wait for command to disconnect.
             match rx_cmd.recv().await {
-                Some(Command::Disconnect) => {}
-                ev => todo!("{ev:?}"),
+                Some(Command::Disconnect) => {
+                    game.shutdown().await?;
+                    return Ok(WorkerLoopSignal::Continue);
+                }
+                Some(ev) => {
+                    anyhow::bail!("Expected Disconnect. Got {ev:?}.")
+                }
+                None => return Ok(WorkerLoopSignal::Break),
             }
-
-            game.shutdown().await?;
-
-            return Ok(WorkerLoopSignal::Continue);
         }
     }
 }
 
 async fn perform_setup(
-    rx_cmd: &mut mpsc::Receiver<Command>,
     tx_event: &mpsc::Sender<Event>,
     protocol: &mut Protocol<PedersenCommitment, TransportImpl>,
     is_starting_player: bool,
+    ranks: [Rank; 40],
 ) -> anyhow::Result<SetupOutput<PedersenCommitment>> {
-    // Wait for command to run setup.
-    let ranks = match rx_cmd.recv().await {
-        Some(Command::Setup(ranks)) => ranks,
-        _ => todo!("expected Setup"),
-    };
-
     info!("Running setup.");
 
     let setup_output = match protocol.setup(is_starting_player, &ranks).await {
@@ -200,9 +206,9 @@ async fn play(
                     game.concede(&mut ctx).await.context("Failed to concede.")?;
                     info!("Local player conceded!");
                 }
-                Some(_) => todo!("Expected Move or Concede"),
+                Some(ev) => anyhow::bail!("Expected Move or Concede. Got {ev:?}."),
                 None => {
-                    anyhow::bail!("Command channel closed.");
+                    anyhow::bail!("Command channel closed during game.");
                 }
             }
         }
@@ -252,7 +258,7 @@ async fn accept_connection(tx_event: &mpsc::Sender<Event>) -> anyhow::Result<Tra
                 .await?;
             Ok(transport)
         }
-        Err(err) => todo!("error: {err}"),
+        Err(err) => anyhow::bail!("error: {err}"),
     }
 }
 

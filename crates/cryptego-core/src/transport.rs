@@ -23,13 +23,16 @@ pub trait TransportConnector<CS: CommitmentScheme>: Sized {
 
 #[async_trait]
 pub trait Transport<CS: CommitmentScheme> {
+    /// Receive a message.
     async fn recv(&mut self) -> Result<Message<CS>, TransportRecvError>;
-    // TODO: make this an impl Into<Message<CS>> if possible
+
+    /// Send a message.
     async fn send(&mut self, message: Message<CS>) -> Result<(), TransportSendError>;
 
     /// Close the transport. After this method has been called, no messages can be sent or received.
     async fn close(&mut self) -> Result<(), TransportCloseError>;
 
+    /// A string representation of the peer's address.
     fn peer_addr(&self) -> String;
 }
 

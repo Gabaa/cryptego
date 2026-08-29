@@ -3,7 +3,7 @@
 use std::{collections::HashMap, iter::zip};
 
 use rand::{
-    prelude::{thread_rng, SliceRandom},
+    prelude::{SliceRandom, thread_rng},
     random,
 };
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     commit::AdditiveCommitmentScheme,
     model::KnownCommitment,
-    protocol::{setup::SetupError, Protocol},
+    protocol::{Protocol, setup::SetupError},
     transport::{Message, Transport},
 };
 

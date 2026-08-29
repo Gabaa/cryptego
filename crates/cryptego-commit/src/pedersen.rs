@@ -2,7 +2,7 @@
 //!
 //! The commitment scheme is Pedersen commitments.
 //!
-//! https://link.springer.com/chapter/10.1007/3-540-46766-1_9
+//! <https://link.springer.com/chapter/10.1007/3-540-46766-1_9>
 
 use std::hash::Hash;
 use std::ops::{Add, Sub};

@@ -73,38 +73,3 @@ sequenceDiagram
 ### Play phase
 
 In the play phase, the player in turn can reveal commitments as necessary. When moving a piece, the move commitment is opened (if it has not already been opened). When moving a Scout more than one space, or when battling, the rank of the piece is revealed. The non-active player must verify that the commitment is valid and that the value is allowed (e.g. that an unmovable unit is moved).
-
-## Architecture (informal)
-
-```mermaid
-block
-    columns 2
-
-    User(("User")):2
-    space:2
-    
-    UI:2
-    space:2
-    
-    GameState:2
-    space:2
-
-    Protocol
-    Model
-    space:2
-
-    Transport
-    Commitment
-    space:2
-
-    Peer(("Peer")):2
-
-    User --> UI
-    UI --> GameState
-    GameState --> Protocol
-    GameState --> Model
-    Protocol --> Commitment
-    Protocol --> Transport
-    Peer --> Transport
-    Transport --> Peer
-```

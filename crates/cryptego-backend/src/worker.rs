@@ -80,14 +80,28 @@ pub enum Event {
 type TransportImpl = IrohTransport<PedersenCommitment>;
 type SharedGameContext = Arc<RwLock<GameContext<PedersenCommitment>>>;
 
+enum WorkerLoopSignal {
+    Continue,
+    Break,
+}
+
 async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Sender<Event>) {
     loop {
-        if let Err(err) = handle_session(&mut rx_cmd, &tx_event).await {
-            error!("Worker encountered error: {err}");
-
-            // Send a reset to the main thread. If it fails, the main thread is closed.
-            if tx_event.send(Event::Reset).await.is_err() {
+        match handle_session(&mut rx_cmd, &tx_event).await {
+            Ok(WorkerLoopSignal::Continue) => {
+                info!("Session ended. Ready for next session.")
+            }
+            Ok(WorkerLoopSignal::Break) => {
+                info!("Worker received break signal. Stopping.");
                 return;
+            }
+            Err(err) => {
+                error!("Worker encountered error: {err}");
+
+                // Send a reset to the main thread. If it fails, the main thread is closed.
+                if tx_event.send(Event::Reset).await.is_err() {
+                    return;
+                }
             }
         };
     }
@@ -96,12 +110,12 @@ async fn worker_thread(mut rx_cmd: mpsc::Receiver<Command>, tx_event: mpsc::Send
 async fn handle_session(
     rx_cmd: &mut mpsc::Receiver<Command>,
     tx_event: &mpsc::Sender<Event>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<WorkerLoopSignal> {
     let (transport, is_starting_player) = match rx_cmd.recv().await {
         Some(Command::StartListening) => (accept_connection(tx_event).await?, true),
         Some(Command::Connect(remote_addr)) => (connect(tx_event, remote_addr).await?, false),
-        Some(ev) => todo!("expected StartListening or Connect, got {ev:?}"),
-        None => panic!("Command channel closed."),
+        Some(ev) => anyhow::bail!("Expected StartListening or Connect. Got {ev:?}"),
+        None => return Ok(WorkerLoopSignal::Break),
     };
 
     let mut protocol = Protocol::new(transport);
@@ -128,7 +142,7 @@ async fn handle_session(
 
             game.shutdown().await?;
 
-            return Ok(());
+            return Ok(WorkerLoopSignal::Continue);
         }
     }
 }

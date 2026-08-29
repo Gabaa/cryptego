@@ -2,6 +2,7 @@ mod widgets;
 
 use std::{
     collections::{HashMap, VecDeque},
+    fmt::{Debug, Formatter, Result},
     sync::Arc,
 };
 
@@ -81,6 +82,21 @@ enum AppState {
         game_ctx: Arc<RwLock<GameContext<PedersenCommitment>>>,
         return_to_main_menu: bool,
     },
+}
+
+impl Debug for AppState {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match self {
+            Self::Initial => write!(f, "Initial"),
+            Self::Host => write!(f, "Host"),
+            Self::HostListening { .. } => write!(f, "HostListening"),
+            Self::Join { .. } => write!(f, "Join"),
+            Self::Connecting => write!(f, "Connecting"),
+            Self::Connected { .. } => write!(f, "Connected"),
+            Self::RunningSetup => write!(f, "RunningSetup"),
+            Self::Play { .. } => write!(f, "Play"),
+        }
+    }
 }
 
 impl CryptegoApp {
@@ -185,7 +201,6 @@ impl eframe::App for CryptegoApp {
             AppState::Join { addr } => {
                 let response = egui::CentralPanel::default().show_inside(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        // TODO: do not unwrap
                         ui.heading("Joining!");
                         ui.text_edit_singleline(addr);
                         if ui.button("Join").clicked() {
@@ -298,7 +313,6 @@ impl eframe::App for CryptegoApp {
                 }
 
                 egui::containers::Panel::right("right_panel").show_inside(ui, |ui| {
-                    // TODO
                     ui.heading(format!("Player in turn: {}", game_ctx.player_in_turn));
                     ui.add_enabled_ui(game_ctx.player_in_turn == Player::Local, |ui| {
                         if ui.button("Concede").clicked() {
@@ -338,8 +352,6 @@ impl eframe::App for CryptegoApp {
                 debug!("Event: {event:?}");
 
                 match &mut self.state {
-                    AppState::Initial => todo!(),
-                    AppState::Host => todo!(),
                     AppState::HostListening { listen_addr } => match event {
                         Event::Listening(addr) => {
                             *listen_addr = Some(addr.to_string());
@@ -352,7 +364,6 @@ impl eframe::App for CryptegoApp {
                         }
                         _ => (),
                     },
-                    AppState::Join { .. } => todo!(),
                     AppState::Connecting => match event {
                         Event::ConnectedToPeer(addr) => {
                             info!("connected to peer {addr}");
@@ -392,7 +403,9 @@ impl eframe::App for CryptegoApp {
                         _ => panic!("expected to be ready to play, was {event:?}"),
                     },
                     AppState::Play { .. } => match event {
-                        Event::PeerDisconnected => todo!("graceful peer disconnect"),
+                        Event::PeerDisconnected => {
+                            self.state = AppState::Initial;
+                        }
                         Event::InvalidMove(game_error) => self.pending_toasts.push_back(Toast {
                             kind: ToastKind::Warning,
                             text: game_error.to_string().into(),
@@ -401,11 +414,12 @@ impl eframe::App for CryptegoApp {
                                 .show_progress(true),
                             ..Default::default()
                         }),
-                        Event::GameFinished => {
-                            // self.state = AppState::Initial;
-                        }
+                        Event::GameFinished => {}
                         ev => todo!("Unhandled event: {ev:?}"),
                     },
+                    state => {
+                        panic!("Unexpected event {event:?} in state {state:?}")
+                    }
                 }
             }
             Err(err) => {
